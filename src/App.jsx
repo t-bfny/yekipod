@@ -636,6 +636,20 @@ export default function App() {
   const [uploadErrorMsg, setUploadErrorMsg] = useState('')
   const [albumSortDesc, setAlbumSortDesc] = useState(false)
 
+  // Logged out (button or token expiry): drop everything loaded with the old login.
+  useEffect(() => {
+    if (accessToken) return
+    setDriveAlbums([])
+    setFavoriteIds([])
+    setFavoritesFileId(null)
+    setPlaylists([])
+    setPlaylistItemsCache({})
+    setSelectedPlaylist(null)
+    setSelectedVideoId(null)
+    setVideoStarted(false)
+    setListTracksCache({})
+  }, [accessToken])
+
   const fetchAllPlaylists = async () => {
     let all = []
     let nextPageToken = ''
@@ -649,7 +663,7 @@ export default function App() {
         }
       )
       const data = await res.json()
-      all = [...all, ...data.items]
+      all = [...all, ...(data.items || [])]
       nextPageToken = data.nextPageToken
     } while (nextPageToken)
     setPlaylists(all)

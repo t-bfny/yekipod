@@ -526,8 +526,9 @@ html.wm-pip-doc body {
   height: 34px;
   padding: 0;
   border-radius: 50%;
-  border: none;
-  background: #fff;
+  /* Google's dark-theme sign-in colors */
+  border: 1px solid #8e918f;
+  background: #131314;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -535,7 +536,7 @@ html.wm-pip-doc body {
   transition: transform 0.15s, box-shadow 0.15s;
 }
 .google-login:hover {
-  border: none;
+  border-color: #b5b8b6;
   transform: scale(1.08);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
 }
