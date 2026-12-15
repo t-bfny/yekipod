@@ -304,7 +304,7 @@ function Walkman({ track, album, isPlaying, currentTime, duration, volume,
               type="range" min="0" max={duration || 0} step="0.1" value={currentTime}
               onChange={e => onSeek(parseFloat(e.target.value))}
               className="wm-seek"
-              style={{ background: `linear-gradient(to right, #9fd3ff ${progress}%, rgba(255,255,255,0.2) ${progress}%)` }}
+              style={{ background: `linear-gradient(to right, #ffffff ${progress}%, rgba(255,255,255,0.2) ${progress}%)` }}
             />
             <div className="wm-times">
               <span>{formatTime(currentTime)}</span>
@@ -365,7 +365,7 @@ function uploadFileToDrive(accessToken, file, metadata, onProgress) {
 function Logo({ onClick }) {
   return (
     <img
-      src={`${import.meta.env.BASE_URL}yekipod_logo.png`}
+      src={`${import.meta.env.BASE_URL}yekipod_logo_header.png`}
       className="yekipod-logo"
       style={{ cursor: "pointer" }}
       onClick={onClick}
