@@ -487,3 +487,31 @@
 @media (prefers-reduced-motion: reduce) {
   .wm-dock, .is-playing .wm-art, .is-playing .wm-meter i { animation: none; }
 }
+
+/* draggable in-page device */
+.wm-dock.is-placed { animation: none; }
+.wm-body { cursor: grab; touch-action: none; }
+.wm-body:active { cursor: grabbing; }
+.wm-body button, .wm-body input { cursor: pointer; }
+.wm-footer-group { display: flex; gap: 6px; }
+
+/* pop-out window (Document Picture-in-Picture) */
+html.wm-pip-doc,
+html.wm-pip-doc body {
+  margin: 0;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 40%, #1c2430, #07090c 80%);
+}
+html.wm-pip-doc body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.wm-dock.is-pip {
+  position: static;
+  animation: none;
+  transform-origin: center;
+}
+.wm-dock.is-pip .wm-body { cursor: default; box-shadow: inset 0 1px 0 rgba(255,255,255,0.35), inset 0 -2px 0 rgba(0,0,0,0.5), 0 10px 30px rgba(0,0,0,0.6); }

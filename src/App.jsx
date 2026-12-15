@@ -1,4 +1,5 @@
 import { useRef, useState, useEffect } from "react"
+import { createPortal } from "react-dom"
 import './App.css'
 import { useGoogleLogin } from '@react-oauth/google'
 
@@ -179,14 +180,86 @@ function useStandalone() {
 }
 
 // Portable-player style "now playing" device shown in app mode.
+const WM_POS_KEY = 'yekipod.walkmanPos'
+const canPopOut = typeof window !== 'undefined' && 'documentPictureInPicture' in window
+
+// Portable-player style "now playing" device shown in app mode.
+// pip=true renders it inside the pop-out window (Document Picture-in-Picture).
 function Walkman({ track, album, isPlaying, currentTime, duration, volume,
-  onPrev, onNext, onToggle, onSeek, onVolume, onMinimize, onClose, labels }) {
+  onPrev, onNext, onToggle, onSeek, onVolume, onMinimize, onClose, onPop, pip, labels }) {
   const progress = duration ? (currentTime / duration) * 100 : 0
   const art = album?.image || NO_ARTWORK
   const nudgeVolume = (d) => onVolume(Math.round(Math.min(1, Math.max(0, volume + d)) * 100) / 100)
+  const dockRef = useRef(null)
+
+  // In-page position (dragged by the body). null = default bottom-right corner.
+  const [pos, setPos] = useState(() => {
+    try { return JSON.parse(localStorage.getItem(WM_POS_KEY)) } catch { return null }
+  })
+
+  const onPointerDown = (e) => {
+    if (pip || e.button !== 0 || window.innerWidth <= 768) return
+    if (e.target.closest('button, input')) return
+    const rect = dockRef.current.getBoundingClientRect()
+    const dx = e.clientX - rect.left
+    const dy = e.clientY - rect.top
+    let last = null
+    const move = (ev) => {
+      last = {
+        left: Math.min(Math.max(0, ev.clientX - dx), window.innerWidth - rect.width),
+        top: Math.min(Math.max(0, ev.clientY - dy), window.innerHeight - rect.height),
+      }
+      setPos(last)
+    }
+    const up = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      if (last) localStorage.setItem(WM_POS_KEY, JSON.stringify(last))
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    e.preventDefault()
+  }
+
+  // Keep a dragged device on screen when the window shrinks.
+  useEffect(() => {
+    if (pip) return
+    const onResize = () => setPos(p => p && dockRef.current ? {
+      left: Math.min(p.left, Math.max(0, window.innerWidth - dockRef.current.offsetWidth)),
+      top: Math.min(p.top, Math.max(0, window.innerHeight - dockRef.current.offsetHeight)),
+    } : p)
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [pip])
+
+  // In the pop-out window, scale the device to fit whatever size the window is.
+  const [scale, setScale] = useState(1)
+  useEffect(() => {
+    if (!pip || !dockRef.current) return
+    const win = dockRef.current.ownerDocument.defaultView
+    const body = dockRef.current.firstChild
+    const fit = () => setScale(Math.min(
+      (win.innerWidth - 16) / body.offsetWidth,
+      (win.innerHeight - 16) / body.offsetHeight,
+    ))
+    fit()
+    win.addEventListener('resize', fit)
+    return () => win.removeEventListener('resize', fit)
+  }, [pip])
+
+  const dockStyle = pip
+    ? { transform: `scale(${scale})` }
+    : pos && window.innerWidth > 768
+      ? { left: pos.left, top: pos.top, right: "auto", bottom: "auto" }
+      : undefined
 
   return (
-    <div className="wm-dock">
+    <div
+      ref={dockRef}
+      className={`wm-dock${pip ? " is-pip" : ""}${pos && !pip ? " is-placed" : ""}`}
+      style={dockStyle}
+      onPointerDown={onPointerDown}
+    >
       <div className={`wm-body${isPlaying ? " is-playing" : ""}`}>
         {/* side hardware: volume rocker + hold switch */}
         <div className="wm-side wm-side-right">
@@ -238,7 +311,10 @@ function Walkman({ track, album, isPlaying, currentTime, duration, volume,
         </div>
 
         <div className="wm-footer">
-          <button className="wm-mini" onClick={onMinimize}>{labels.minimize}</button>
+          <div className="wm-footer-group">
+            <button className="wm-mini" onClick={onMinimize}>{pip ? labels.dock : labels.minimize}</button>
+            {!pip && onPop && <button className="wm-mini" onClick={onPop}>{labels.pop}</button>}
+          </div>
           <span className="wm-grille" />
           <button className="wm-mini" onClick={onClose}>{labels.close}</button>
         </div>
@@ -319,6 +395,8 @@ const i18n = {
     walkmanOff: "Off",
     minimize: "BAR",
     stop: "STOP",
+    pop: "POP",
+    dock: "DOCK",
   },
   ja: {
     login: "Googleでログイン",
@@ -353,6 +431,8 @@ const i18n = {
     walkmanOff: "オフ",
     minimize: "BAR",
     stop: "STOP",
+    pop: "POP",
+    dock: "DOCK",
   }
 }
 
@@ -369,6 +449,33 @@ export default function App() {
     return v === null ? null : v === '1'
   })
   const walkmanMode = walkmanPref === null ? standalone : walkmanPref
+  // Pop-out window (Document Picture-in-Picture) holding the Walkman
+  const [pipWin, setPipWin] = useState(null)
+  const openPopOut = async () => {
+    if (!canPopOut || pipWin) return
+    const w = await window.documentPictureInPicture.requestWindow({ width: 310, height: 540 })
+    for (const sheet of document.styleSheets) {
+      try {
+        const style = w.document.createElement('style')
+        style.textContent = [...sheet.cssRules].map(r => r.cssText).join('\n')
+        w.document.head.appendChild(style)
+      } catch {
+        // cross-origin sheet (Google Fonts): link it instead
+        if (sheet.href) {
+          const link = w.document.createElement('link')
+          link.rel = 'stylesheet'
+          link.href = sheet.href
+          w.document.head.appendChild(link)
+        }
+      }
+    }
+    w.document.title = 'yekipod'
+    w.document.documentElement.classList.add('wm-pip-doc')
+    w.addEventListener('pagehide', () => setPipWin(null))
+    setPipWin(w)
+  }
+  const closePopOut = () => pipWin?.close()
+
   const setWalkman = (on) => {
     setWalkmanPref(on)
     localStorage.setItem('yekipod.walkman', on ? '1' : '0')
@@ -776,6 +883,7 @@ export default function App() {
     if (audioRef.current) audioRef.current.pause()
     setCurrentTrack(null)
     setShowTrackMenu(false)
+    pipWin?.close()
   }
 
   const handleMouseMove = (ref) => (e) => {
@@ -811,7 +919,7 @@ export default function App() {
       backgroundAttachment: "fixed, fixed, fixed",
       backgroundRepeat: "no-repeat, no-repeat, no-repeat",
       minHeight: "100vh", color: "white", fontFamily: "sans-serif", paddingBottom: currentTrack && !walkmanMode ? "70px" : "0px"
-    }} className={currentTrack && walkmanMode ? "has-walkman" : undefined}>
+    }} className={currentTrack && walkmanMode && !pipWin ? "has-walkman" : undefined}>
 
       {/* Drawer Overlay */}
       {drawerOpen && (
@@ -1315,27 +1423,32 @@ export default function App() {
 
       {/* 再生バー */}
       {
-        currentTrack && walkmanMode && (
-          <Walkman
-            track={currentTrack}
-            album={currentAlbum}
-            isPlaying={isPlaying}
-            currentTime={currentTime}
-            duration={duration}
-            volume={volume}
-            onPrev={playPrev}
-            onNext={playNext}
-            onToggle={togglePlay}
-            onSeek={seekTo}
-            onVolume={setVolumeLevel}
-            onMinimize={() => setWalkman(false)}
-            onClose={closePlayer}
-            labels={{ minimize: t.minimize, close: t.stop }}
-          />
-        )
+        currentTrack && (walkmanMode || pipWin) && (() => {
+          const walkman = (
+            <Walkman
+              track={currentTrack}
+              album={currentAlbum}
+              isPlaying={isPlaying}
+              currentTime={currentTime}
+              duration={duration}
+              volume={volume}
+              onPrev={playPrev}
+              onNext={playNext}
+              onToggle={togglePlay}
+              onSeek={seekTo}
+              onVolume={setVolumeLevel}
+              onMinimize={pipWin ? closePopOut : () => setWalkman(false)}
+              onClose={closePlayer}
+              onPop={canPopOut ? openPopOut : null}
+              pip={!!pipWin}
+              labels={{ minimize: t.minimize, close: t.stop, pop: t.pop, dock: t.dock }}
+            />
+          )
+          return pipWin ? createPortal(walkman, pipWin.document.body) : walkman
+        })()
       }
       {
-        currentTrack && !walkmanMode && (
+        currentTrack && !walkmanMode && !pipWin && (
           <div className="player-bar" style={{
             position: "fixed", bottom: 0, left: 0, right: 0,
             background: "rgba(8, 8, 8, 0.72)", backdropFilter: "blur(10px)", WebkitBackdropFilter: "blur(10px)",
