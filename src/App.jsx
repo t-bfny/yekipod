@@ -180,7 +180,8 @@ function useStandalone() {
 }
 
 // Portable-player style "now playing" device shown in app mode.
-const WM_POS_KEY = 'yekipod.walkmanPos'
+// Old builds remembered the dragged position; it now always starts bottom-right.
+localStorage.removeItem('yekipod.walkmanPos')
 const canPopOut = typeof window !== 'undefined' && 'documentPictureInPicture' in window
 
 // Portable-player style "now playing" device shown in app mode.
@@ -192,10 +193,9 @@ function Walkman({ track, album, isPlaying, currentTime, duration, volume,
   const nudgeVolume = (d) => onVolume(Math.round(Math.min(1, Math.max(0, volume + d)) * 100) / 100)
   const dockRef = useRef(null)
 
-  // In-page position (dragged by the body). null = default bottom-right corner.
-  const [pos, setPos] = useState(() => {
-    try { return JSON.parse(localStorage.getItem(WM_POS_KEY)) } catch { return null }
-  })
+  // In-page position (dragged by the body). null = default bottom-right corner,
+  // which is where it starts every time the app opens.
+  const [pos, setPos] = useState(null)
 
   const onPointerDown = (e) => {
     if (pip || e.button !== 0 || window.innerWidth <= 768) return
@@ -206,12 +206,10 @@ function Walkman({ track, album, isPlaying, currentTime, duration, volume,
     const el = dockRef.current
     // Capture so we keep getting moves even when the cursor leaves the app window.
     el.setPointerCapture(e.pointerId)
-    let last = null
     const end = () => {
       el.removeEventListener('pointermove', move)
       el.removeEventListener('pointerup', end)
       el.removeEventListener('pointercancel', end)
-      if (last) localStorage.setItem(WM_POS_KEY, JSON.stringify(last))
     }
     const move = (ev) => {
       const outside = ev.clientX < 0 || ev.clientY < 0 ||
@@ -223,11 +221,10 @@ function Walkman({ track, album, isPlaying, currentTime, duration, volume,
         onPop()
         return
       }
-      last = {
+      setPos({
         left: Math.min(Math.max(0, ev.clientX - dx), window.innerWidth - rect.width),
         top: Math.min(Math.max(0, ev.clientY - dy), window.innerHeight - rect.height),
-      }
-      setPos(last)
+      })
     }
     el.addEventListener('pointermove', move)
     el.addEventListener('pointerup', end)
@@ -1310,7 +1307,7 @@ export default function App() {
       ) : (
         <>
           {/* Header */}
-          <div style={{
+          <div className="app-header" style={{
             display: "flex", justifyContent: "space-between", alignItems: "center",
             padding: "16px 24px", borderBottom: "1px solid #333",
             position: "sticky", top: 0, background: "#111", zIndex: 10,
