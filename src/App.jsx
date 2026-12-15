@@ -165,6 +165,88 @@ function formatTime(s) {
 
 const NO_ARTWORK = `${import.meta.env.BASE_URL}nothing_artwork_01.jpg`
 
+// True when running as an installed app (Chrome "Install" / Add to Home Screen).
+function useStandalone() {
+  const query = '(display-mode: standalone), (display-mode: window-controls-overlay), (display-mode: minimal-ui)'
+  const [standalone, setStandalone] = useState(() => window.matchMedia(query).matches)
+  useEffect(() => {
+    const mq = window.matchMedia(query)
+    const onChange = () => setStandalone(mq.matches)
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
+  }, [])
+  return standalone
+}
+
+// Portable-player style "now playing" device shown in app mode.
+function Walkman({ track, album, isPlaying, currentTime, duration, volume,
+  onPrev, onNext, onToggle, onSeek, onVolume, onMinimize, onClose, labels }) {
+  const progress = duration ? (currentTime / duration) * 100 : 0
+  const art = album?.image || NO_ARTWORK
+  const nudgeVolume = (d) => onVolume(Math.round(Math.min(1, Math.max(0, volume + d)) * 100) / 100)
+
+  return (
+    <div className="wm-dock">
+      <div className={`wm-body${isPlaying ? " is-playing" : ""}`}>
+        {/* side hardware: volume rocker + hold switch */}
+        <div className="wm-side wm-side-right">
+          <button className="wm-rocker" onClick={() => nudgeVolume(0.1)} aria-label="Volume up" />
+          <button className="wm-rocker" onClick={() => nudgeVolume(-0.1)} aria-label="Volume down" />
+        </div>
+        <div className="wm-side wm-side-left"><span className="wm-hold" /></div>
+
+        <div className="wm-topline">
+          <span className="wm-brand">yekipod</span>
+          <span className="wm-led" />
+        </div>
+
+        <div className="wm-screen">
+          <div className="wm-art" style={{ backgroundImage: `url(${art})` }} />
+          <div className="wm-screen-shade" />
+          <div className="wm-status">
+            <span>{isPlaying ? "PLAY" : "PAUSE"}</span>
+            <span className="wm-vol">VOL {Math.round(volume * 30)}</span>
+          </div>
+          <div className="wm-info">
+            <div className="wm-meter" aria-hidden="true">
+              {Array.from({ length: 14 }).map((_, i) => (
+                <i key={i} style={{ animationDelay: `${(i * 137) % 600}ms`, animationDuration: `${500 + (i * 71) % 400}ms` }} />
+              ))}
+            </div>
+            <div className="wm-title">{track.title}</div>
+            <div className="wm-album">{album?.name || ""}</div>
+            <input
+              type="range" min="0" max={duration || 0} step="0.1" value={currentTime}
+              onChange={e => onSeek(parseFloat(e.target.value))}
+              className="wm-seek"
+              style={{ background: `linear-gradient(to right, #9fd3ff ${progress}%, rgba(255,255,255,0.2) ${progress}%)` }}
+            />
+            <div className="wm-times">
+              <span>{formatTime(currentTime)}</span>
+              <span>-{formatTime(Math.max(0, duration - currentTime))}</span>
+            </div>
+          </div>
+          <div className="wm-glare" />
+        </div>
+
+        <div className="wm-controls">
+          <button className="wm-key" onClick={onPrev} aria-label="Previous"><PrevIcon /></button>
+          <button className="wm-key wm-key-main" onClick={onToggle} aria-label="Play/Pause">
+            {isPlaying ? <PauseIcon /> : <PlayIcon />}
+          </button>
+          <button className="wm-key" onClick={onNext} aria-label="Next"><NextIcon /></button>
+        </div>
+
+        <div className="wm-footer">
+          <button className="wm-mini" onClick={onMinimize}>{labels.minimize}</button>
+          <span className="wm-grille" />
+          <button className="wm-mini" onClick={onClose}>{labels.close}</button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 const MUSIC_FOLDER_ID = '1c1z8Wj7ld420FVUG__qGYNN9q9X310y1'
 const ARTWORK_FOLDER_ID = '1tRI2Vb4DryCfrV9hPJN8IikNON2jPfRR'
 const CONFIG_FOLDER_ID = '1GSuRQ7pW0T-uR3kIuCbR8ZJQNym4oj1p'
@@ -232,6 +314,11 @@ const i18n = {
     uploadComplete: "Done!",
     uploadFailed: "Upload failed",
     close: "Close",
+    walkman: "Walkman view",
+    walkmanOn: "On",
+    walkmanOff: "Off",
+    minimize: "BAR",
+    stop: "STOP",
   },
   ja: {
     login: "Googleでログイン",
@@ -261,6 +348,11 @@ const i18n = {
     uploadComplete: "完了しました！",
     uploadFailed: "アップロードに失敗しました",
     close: "閉じる",
+    walkman: "ウォークマン表示",
+    walkmanOn: "オン",
+    walkmanOff: "オフ",
+    minimize: "BAR",
+    stop: "STOP",
   }
 }
 
@@ -270,6 +362,17 @@ export default function App() {
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [drawerView, setDrawerView] = useState("menu") // "menu" | "favorites"
   const t = i18n[lang]
+  const standalone = useStandalone()
+  // null = follow app/browser automatically (on when installed), true/false = user override
+  const [walkmanPref, setWalkmanPref] = useState(() => {
+    const v = localStorage.getItem('yekipod.walkman')
+    return v === null ? null : v === '1'
+  })
+  const walkmanMode = walkmanPref === null ? standalone : walkmanPref
+  const setWalkman = (on) => {
+    setWalkmanPref(on)
+    localStorage.setItem('yekipod.walkman', on ? '1' : '0')
+  }
 
   const login = useGoogleLogin({
     onSuccess: (response) => setAccessToken(response.access_token),
@@ -707,8 +810,8 @@ export default function App() {
       backgroundPosition: "top, center, center",
       backgroundAttachment: "fixed, fixed, fixed",
       backgroundRepeat: "no-repeat, no-repeat, no-repeat",
-      minHeight: "100vh", color: "white", fontFamily: "sans-serif", paddingBottom: currentTrack ? "70px" : "0px"
-    }}>
+      minHeight: "100vh", color: "white", fontFamily: "sans-serif", paddingBottom: currentTrack && !walkmanMode ? "70px" : "0px"
+    }} className={currentTrack && walkmanMode ? "has-walkman" : undefined}>
 
       {/* Drawer Overlay */}
       {drawerOpen && (
@@ -748,6 +851,12 @@ export default function App() {
             {/* Switch Language */}
             <button onClick={() => setLang(lang === "en" ? "ja" : "en")} style={menuItemStyle}>
               {t.language}
+            </button>
+
+            {/* Walkman view toggle */}
+            <button onClick={() => setWalkman(!walkmanMode)} style={{ ...menuItemStyle, display: "flex", justifyContent: "space-between" }}>
+              <span>{t.walkman}</span>
+              <span style={{ color: walkmanMode ? "#9fd3ff" : "#777" }}>{walkmanMode ? t.walkmanOn : t.walkmanOff}</span>
             </button>
 
             {/* Favorites */}
@@ -1206,7 +1315,27 @@ export default function App() {
 
       {/* 再生バー */}
       {
-        currentTrack && (
+        currentTrack && walkmanMode && (
+          <Walkman
+            track={currentTrack}
+            album={currentAlbum}
+            isPlaying={isPlaying}
+            currentTime={currentTime}
+            duration={duration}
+            volume={volume}
+            onPrev={playPrev}
+            onNext={playNext}
+            onToggle={togglePlay}
+            onSeek={seekTo}
+            onVolume={setVolumeLevel}
+            onMinimize={() => setWalkman(false)}
+            onClose={closePlayer}
+            labels={{ minimize: t.minimize, close: t.stop }}
+          />
+        )
+      }
+      {
+        currentTrack && !walkmanMode && (
           <div className="player-bar" style={{
             position: "fixed", bottom: 0, left: 0, right: 0,
             background: "rgba(8, 8, 8, 0.72)", backdropFilter: "blur(10px)", WebkitBackdropFilter: "blur(10px)",
@@ -1274,19 +1403,20 @@ export default function App() {
                 )}
               </div>
             </div>
-
-            <audio
-              ref={audioRef}
-              onEnded={playNext}
-              onPlay={() => setIsPlaying(true)}
-              onPause={() => setIsPlaying(false)}
-              onTimeUpdate={() => setCurrentTime(audioRef.current.currentTime)}
-              onLoadedMetadata={() => setDuration(audioRef.current.duration)}
-              style={{ display: "none" }}
-            />
           </div>
         )
       }
+      {currentTrack && (
+        <audio
+          ref={audioRef}
+          onEnded={playNext}
+          onPlay={() => setIsPlaying(true)}
+          onPause={() => setIsPlaying(false)}
+          onTimeUpdate={() => setCurrentTime(audioRef.current.currentTime)}
+          onLoadedMetadata={() => setDuration(audioRef.current.duration)}
+          style={{ display: "none" }}
+        />
+      )}
     </div >
   )
 }
