@@ -418,6 +418,13 @@ const i18n = {
     uploadFailed: "Upload failed",
     close: "Close",
     background: "Background",
+    editTitles: "Edit titles",
+    editTitlesHint: "One title per line, in track order. Saving renames the files on Google Drive (track numbers and extensions are kept).",
+    editTitlesSave: "Save",
+    editTitlesSaving: "Saving…",
+    editTitlesFailed: "Rename failed",
+    editTitlesEmpty: "Some lines are empty.",
+    editTitlesCountMismatch: (got, want) => `${got} lines for ${want} tracks. Make them match.`,
     walkman: "Walkman view",
     walkmanOn: "On",
     walkmanOff: "Off",
@@ -455,6 +462,13 @@ const i18n = {
     uploadFailed: "アップロードに失敗しました",
     close: "閉じる",
     background: "背景",
+    editTitles: "曲名を編集",
+    editTitlesHint: "1行に1曲、曲順どおりに書いてください。保存するとGoogle Drive上のファイル名が書き換わります(先頭の番号と拡張子はそのまま残ります)。",
+    editTitlesSave: "保存",
+    editTitlesSaving: "保存中…",
+    editTitlesFailed: "書き換えに失敗しました",
+    editTitlesEmpty: "空の行があります。",
+    editTitlesCountMismatch: (got, want) => `${got}行ありますが曲は${want}曲です。数を合わせてください。`,
     walkman: "ウォークマン表示",
     walkmanOn: "オン",
     walkmanOff: "オフ",
@@ -711,8 +725,67 @@ export default function App() {
           number: i + 1,
           title: f.name.replace(/^\d+[\s._-]*/, '').replace(/\.[^/.]+$/, ''),
           src: `https://www.googleapis.com/drive/v3/files/${f.id}?alt=media`,
-          id: f.id
+          id: f.id,
+          fileName: f.name,
         })))
+
+  // Rename track files on Drive from a pasted list (one title per line, in track order).
+  // Keeps each file's leading track number and its extension.
+  const [editTitlesOpen, setEditTitlesOpen] = useState(false)
+  const [editTitlesText, setEditTitlesText] = useState('')
+  const [savingTitles, setSavingTitles] = useState(false)
+  const [editTitlesError, setEditTitlesError] = useState('')
+
+  const openEditTitles = () => {
+    setEditTitlesText((selectedAlbum.tracks || []).map(tr => tr.title).join('\n'))
+    setEditTitlesError('')
+    setEditTitlesOpen(true)
+  }
+
+  const saveTitles = async () => {
+    const album = selectedAlbum
+    const tracks = album.tracks || []
+    const lines = editTitlesText.split(/\r?\n/).map(l => l.trim())
+    while (lines.length && lines[lines.length - 1] === '') lines.pop()
+    if (lines.length !== tracks.length) {
+      setEditTitlesError(t.editTitlesCountMismatch(lines.length, tracks.length))
+      return
+    }
+    if (lines.some(l => l === '')) {
+      setEditTitlesError(t.editTitlesEmpty)
+      return
+    }
+    setSavingTitles(true)
+    setEditTitlesError('')
+    try {
+      for (let i = 0; i < tracks.length; i++) {
+        const tr = tracks[i]
+        if (lines[i] === tr.title) continue
+        const prefix = (tr.fileName.match(/^\d+[\s._-]*/) || [''])[0]
+        const ext = (tr.fileName.match(/\.[^/.]+$/) || [''])[0]
+        const newName = `${prefix}${lines[i].replace(/[\\/]/g, '-')}${ext}`
+        const res = await fetch(`https://www.googleapis.com/drive/v3/files/${tr.id}`, {
+          method: 'PATCH',
+          headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: newName }),
+        })
+        if (!res.ok) throw new Error(`${tr.title}: ${res.status}`)
+      }
+      const fresh = await fetchAlbumTracks(album.id)
+      setSelectedAlbum(prev => prev && prev.id === album.id ? { ...prev, tracks: fresh } : prev)
+      setCurrentAlbum(prev => prev && prev.id === album.id ? { ...prev, tracks: fresh } : prev)
+      setListTracksCache(prev => prev[album.id] ? { ...prev, [album.id]: fresh } : prev)
+      setCurrentTrack(prev => {
+        const match = prev && fresh.find(tr => tr.id === prev.id)
+        return match ? { ...prev, title: match.title } : prev
+      })
+      setEditTitlesOpen(false)
+    } catch (err) {
+      setEditTitlesError(`${t.editTitlesFailed}: ${err.message}`)
+    } finally {
+      setSavingTitles(false)
+    }
+  }
 
   const selectAlbum = (album) => {
     setSelectedAlbum(album)
@@ -984,7 +1057,7 @@ export default function App() {
 
   return (
     <div style={{
-      background: `linear-gradient(to bottom, rgba(0,0,0,0.55), rgba(0,0,0,0)), linear-gradient(rgba(0,0,0,0.6), rgba(0,0,0,0.6)), url(${import.meta.env.BASE_URL}${BACKGROUNDS[background]})`,
+      backgroundImage: `linear-gradient(to bottom, rgba(0,0,0,0.55), rgba(0,0,0,0)), linear-gradient(rgba(0,0,0,0.6), rgba(0,0,0,0.6)), url(${import.meta.env.BASE_URL}${BACKGROUNDS[background]})`,
       backgroundSize: "100% 65vh, cover, cover",
       backgroundPosition: "top, center, center",
       backgroundAttachment: "fixed, fixed, fixed",
@@ -1223,6 +1296,66 @@ export default function App() {
         </div>
       )}
 
+      {/* Edit Track Titles Modal */}
+      {editTitlesOpen && selectedAlbum && (
+        <div
+          onClick={() => { if (!savingTitles) setEditTitlesOpen(false) }}
+          style={{
+            position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)",
+            zIndex: 300, display: "flex", alignItems: "center", justifyContent: "center",
+            padding: "24px",
+          }}
+        >
+          <div onClick={e => e.stopPropagation()} style={{
+            background: "#181818", border: "1px solid #333", borderRadius: "10px",
+            width: "100%", maxWidth: "520px", padding: "24px",
+          }}>
+            <h2 style={{ margin: "0 0 8px", fontSize: "22px", border: "none", padding: 0 }}>{t.editTitles}</h2>
+            <p style={{ margin: "0 0 12px", fontSize: "13px", color: "#999" }}>{t.editTitlesHint}</p>
+            <textarea
+              value={editTitlesText}
+              onChange={e => setEditTitlesText(e.target.value)}
+              disabled={savingTitles}
+              rows={Math.min(18, Math.max(6, (selectedAlbum.tracks || []).length + 1))}
+              spellCheck={false}
+              style={{
+                width: "100%", boxSizing: "border-box", padding: "10px",
+                background: "#111", border: "1px solid #333", borderRadius: "6px",
+                color: "white", fontSize: "14px", lineHeight: 1.6, resize: "vertical",
+                fontFamily: "system-ui, sans-serif",
+              }}
+            />
+            {editTitlesError && (
+              <div style={{ fontSize: "13px", color: "#ff6b6b", marginTop: "10px" }}>{editTitlesError}</div>
+            )}
+            <div style={{ display: "flex", gap: "12px", justifyContent: "flex-end", marginTop: "16px" }}>
+              <button
+                onClick={() => setEditTitlesOpen(false)}
+                disabled={savingTitles}
+                style={{ ...menuItemStyle, width: "auto", padding: "8px 16px", color: "#aaa" }}
+              >
+                {t.close}
+              </button>
+              <button
+                onClick={saveTitles}
+                disabled={savingTitles}
+                style={{
+                  color: "white", cursor: "pointer", fontSize: "14px",
+                  fontFamily: "'Rajdhani', system-ui, Avenir, Helvetica, Arial, sans-serif",
+                  fontWeight: 600, letterSpacing: "0.03em",
+                  padding: "8px 20px", borderRadius: "6px",
+                  background: "linear-gradient(135deg, rgba(96,138,180,0.85), rgba(32,58,90,0.85))",
+                  border: "1px solid rgba(255,255,255,0.15)",
+                  opacity: savingTitles ? 0.5 : 1,
+                }}
+              >
+                {savingTitles ? t.editTitlesSaving : t.editTitlesSave}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Album Detail or Home */}
       {selectedAlbum ? (
         <div style={{ padding: "24px", textAlign: "left" }} className="album-detail">
@@ -1254,6 +1387,9 @@ export default function App() {
                   </div>
                 ))}
               </div>
+              {accessToken && (selectedAlbum.tracks || []).length > 0 && (
+                <button onClick={openEditTitles} className="edit-titles-link">{t.editTitles}</button>
+              )}
             </div>
           </div>
         </div>
