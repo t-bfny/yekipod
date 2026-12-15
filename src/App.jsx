@@ -203,21 +203,35 @@ function Walkman({ track, album, isPlaying, currentTime, duration, volume,
     const rect = dockRef.current.getBoundingClientRect()
     const dx = e.clientX - rect.left
     const dy = e.clientY - rect.top
+    const el = dockRef.current
+    // Capture so we keep getting moves even when the cursor leaves the app window.
+    el.setPointerCapture(e.pointerId)
     let last = null
+    const end = () => {
+      el.removeEventListener('pointermove', move)
+      el.removeEventListener('pointerup', end)
+      el.removeEventListener('pointercancel', end)
+      if (last) localStorage.setItem(WM_POS_KEY, JSON.stringify(last))
+    }
     const move = (ev) => {
+      const outside = ev.clientX < 0 || ev.clientY < 0 ||
+        ev.clientX > window.innerWidth || ev.clientY > window.innerHeight
+      if (outside && onPop) {
+        // Dragged past the app's edge: pop out into its own desktop window.
+        end()
+        try { el.releasePointerCapture(ev.pointerId) } catch { /* already released */ }
+        onPop()
+        return
+      }
       last = {
         left: Math.min(Math.max(0, ev.clientX - dx), window.innerWidth - rect.width),
         top: Math.min(Math.max(0, ev.clientY - dy), window.innerHeight - rect.height),
       }
       setPos(last)
     }
-    const up = () => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-      if (last) localStorage.setItem(WM_POS_KEY, JSON.stringify(last))
-    }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
+    el.addEventListener('pointermove', move)
+    el.addEventListener('pointerup', end)
+    el.addEventListener('pointercancel', end)
     e.preventDefault()
   }
 
@@ -453,7 +467,13 @@ export default function App() {
   const [pipWin, setPipWin] = useState(null)
   const openPopOut = async () => {
     if (!canPopOut || pipWin) return
-    const w = await window.documentPictureInPicture.requestWindow({ width: 310, height: 540 })
+    let w
+    try {
+      w = await window.documentPictureInPicture.requestWindow({ width: 310, height: 540 })
+    } catch (err) {
+      console.warn('Pop-out window was refused:', err)
+      return
+    }
     for (const sheet of document.styleSheets) {
       try {
         const style = w.document.createElement('style')
