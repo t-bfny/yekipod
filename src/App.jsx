@@ -181,6 +181,19 @@ const NO_ARTWORK = `${import.meta.env.BASE_URL}balcony.jpg`
 // Background themes: name shown in the menu -> image in public/
 const BACKGROUNDS = { mano: 'mano.png', balcony: 'balcony.jpg' }
 const BG_KEY = 'yekipod.background'
+const HISTORY_KEY = 'yekipod.history'
+const HISTORY_LIMIT = 300
+
+function formatPlayedAt(ms, lang) {
+  const d = new Date(ms)
+  const now = new Date()
+  const hm = `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`
+  const sameDay = (a, b) => a.toDateString() === b.toDateString()
+  const yesterday = new Date(now); yesterday.setDate(now.getDate() - 1)
+  if (sameDay(d, now)) return (lang === 'ja' ? '今日 ' : 'Today ') + hm
+  if (sameDay(d, yesterday)) return (lang === 'ja' ? '昨日 ' : 'Yesterday ') + hm
+  return `${d.getMonth() + 1}/${d.getDate()} ${hm}`
+}
 
 // True when running as an installed app (Chrome "Install" / Add to Home Screen).
 function useStandalone() {
@@ -398,6 +411,9 @@ const i18n = {
     back: "back",
     logout: "Logout",
     favorites: "Favorites",
+    history: "History",
+    noHistory: "Nothing played yet.",
+    clearHistory: "Clear history",
     noFavorites: "No favorites yet. Star an album to add it here.",
     loading: "Loading…",
     openOnYoutube: "Open on YouTube ↗",
@@ -442,6 +458,9 @@ const i18n = {
     back: "戻る",
     logout: "ログアウト",
     favorites: "お気に入り",
+    history: "再生履歴",
+    noHistory: "まだ再生した曲がありません。",
+    clearHistory: "履歴を消す",
     noFavorites: "まだお気に入りがありません。⭐でアルバムを追加できます。",
     loading: "読み込み中…",
     openOnYoutube: "YouTubeで開く ↗",
@@ -560,6 +579,16 @@ export default function App() {
     setBackground(next)
     localStorage.setItem(BG_KEY, next)
   }
+
+  // Play history (kept on this device), newest first
+  const [history, setHistory] = useState(() => {
+    try { return JSON.parse(localStorage.getItem(HISTORY_KEY)) || [] } catch { return [] }
+  })
+  const updateHistory = (fn) => setHistory(prev => {
+    const next = fn(prev)
+    localStorage.setItem(HISTORY_KEY, JSON.stringify(next))
+    return next
+  })
 
   const setWalkman = (on) => {
     setWalkmanPref(on)
@@ -905,6 +934,38 @@ export default function App() {
       })
   }
 
+  // Record each newly started track in the play history.
+  useEffect(() => {
+    if (!currentTrack) return
+    updateHistory(prev => {
+      if (prev[0] && prev[0].trackId === currentTrack.id) {
+        // same track (e.g. renamed): just refresh its title
+        if (prev[0].title === currentTrack.title) return prev
+        return [{ ...prev[0], title: currentTrack.title }, ...prev.slice(1)]
+      }
+      return [{
+        trackId: currentTrack.id,
+        title: currentTrack.title,
+        number: currentTrack.number,
+        albumId: currentAlbum?.id || null,
+        albumName: currentAlbum?.name || '',
+        playedAt: Date.now(),
+      }, ...prev].slice(0, HISTORY_LIMIT)
+    })
+    // only when the track changes; the album is already set by then
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentTrack])
+
+  const playFromHistory = async (entry) => {
+    const album = driveAlbums.find(a => a.id === entry.albumId)
+    if (!album) return
+    const tracks = await fetchAlbumTracks(album.id)
+    const track = tracks.find(tr => tr.id === entry.trackId) || tracks.find(tr => tr.number === entry.number)
+    if (!track) return
+    setCurrentAlbum({ ...album, tracks })
+    playTrack(track)
+  }
+
   useEffect(() => {
     if (audioRef.current && currentTrack) {
       audioRef.current.src = currentTrack.src
@@ -1089,7 +1150,7 @@ export default function App() {
       }}>
         {/* Drawer Header */}
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid #333" }}>
-          {drawerView === "favorites" ? (
+          {drawerView === "favorites" || drawerView === "history" ? (
             <button onClick={() => setDrawerView("menu")} style={{ background: "none", border: "none", color: "#aaa", fontSize: "14px", cursor: "pointer", padding: 0 }}>← {lang === "en" ? "Menu" : "メニュー"}</button>
           ) : (
             <span style={{ color: "#aaa", fontSize: "14px" }}>Menu</span>
@@ -1120,6 +1181,11 @@ export default function App() {
             {/* Favorites */}
             <button onClick={() => setDrawerView("favorites")} style={menuItemStyle}>
               {t.favorites}
+            </button>
+
+            {/* History */}
+            <button onClick={() => setDrawerView("history")} style={menuItemStyle}>
+              {t.history}
             </button>
 
             {/* Upload */}
@@ -1163,6 +1229,44 @@ export default function App() {
             <div style={{ padding: "16px 20px", color: "#555", fontSize: "11px", textAlign: "center" }}>
               {t.rights}
             </div>
+          </div>
+        )}
+
+        {/* History View */}
+        {drawerView === "history" && (
+          <div style={{ flex: 1, display: "flex", flexDirection: "column", minHeight: 0 }}>
+            <div style={{ flex: 1, overflowY: "auto", padding: "8px 0" }}>
+              {history.length === 0 ? (
+                <p style={{ color: "#666", fontSize: "13px", padding: "20px", textAlign: "center" }}>{t.noHistory}</p>
+              ) : (
+                history.map(entry => {
+                  const album = driveAlbums.find(a => a.id === entry.albumId)
+                  const playable = !!album && !!accessToken
+                  return (
+                    <div key={`${entry.trackId}-${entry.playedAt}`}
+                      onClick={() => playable && playFromHistory(entry)}
+                      className={playable ? "history-row is-playable" : "history-row"}
+                    >
+                      <div style={{
+                        width: "40px", height: "40px", borderRadius: "4px", flexShrink: 0,
+                        backgroundImage: `url(${album?.image || NO_ARTWORK})`,
+                        backgroundSize: "cover", backgroundPosition: "center",
+                      }} />
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div className="history-title">{entry.title}</div>
+                        <div className="history-sub">{entry.albumName}</div>
+                      </div>
+                      <span className="history-time">{formatPlayedAt(entry.playedAt, lang)}</span>
+                    </div>
+                  )
+                })
+              )}
+            </div>
+            {history.length > 0 && (
+              <button onClick={() => updateHistory(() => [])} style={{ ...menuItemStyle, fontSize: "13px", color: "#888", borderTop: "1px solid #333" }}>
+                {t.clearHistory}
+              </button>
+            )}
           </div>
         )}
 
