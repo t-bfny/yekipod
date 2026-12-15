@@ -164,6 +164,7 @@ function formatTime(s) {
   return `${m}:${sec}`
 }
 
+const TOKEN_KEY = 'yekipod.googleToken'
 const NO_ARTWORK = `${import.meta.env.BASE_URL}nothing_artwork_01.jpg`
 
 // True when running as an installed app (Chrome "Install" / Add to Home Screen).
@@ -448,7 +449,32 @@ const i18n = {
 }
 
 export default function App() {
-  const [accessToken, setAccessToken] = useState(null)
+  // Google access tokens live ~1 hour; keep it across reloads until it expires.
+  const [accessToken, setAccessToken] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(TOKEN_KEY))
+      if (saved && saved.expiresAt > Date.now() + 60_000) return saved.token
+    } catch { /* ignore broken value */ }
+    localStorage.removeItem(TOKEN_KEY)
+    return null
+  })
+  const saveToken = (token, expiresInSec) => {
+    if (token) {
+      localStorage.setItem(TOKEN_KEY, JSON.stringify({ token, expiresAt: Date.now() + expiresInSec * 1000 }))
+    } else {
+      localStorage.removeItem(TOKEN_KEY)
+    }
+    setAccessToken(token)
+  }
+  // Log out by itself right when the token expires, instead of failing API calls.
+  useEffect(() => {
+    if (!accessToken) return
+    let saved = null
+    try { saved = JSON.parse(localStorage.getItem(TOKEN_KEY)) } catch { /* ignore */ }
+    if (!saved) return
+    const id = setTimeout(() => saveToken(null), Math.max(0, saved.expiresAt - Date.now()))
+    return () => clearTimeout(id)
+  }, [accessToken])
   const [lang, setLang] = useState("en")
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [drawerView, setDrawerView] = useState("menu") // "menu" | "favorites"
@@ -499,7 +525,7 @@ export default function App() {
   }
 
   const login = useGoogleLogin({
-    onSuccess: (response) => setAccessToken(response.access_token),
+    onSuccess: (response) => saveToken(response.access_token, Number(response.expires_in) || 3600),
     scope: 'https://www.googleapis.com/auth/drive https://www.googleapis.com/auth/youtube.readonly'
   })
 
@@ -1015,7 +1041,7 @@ export default function App() {
             {/* Logout */}
             {accessToken && (
               <button onClick={() => {
-                setAccessToken(null)
+                saveToken(null)
                 setDriveAlbums([])
                 setFavoriteIds([])
                 setSelectedAlbum(null)
