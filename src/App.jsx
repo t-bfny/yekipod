@@ -12,6 +12,17 @@ function StarIcon({ filled }) {
   )
 }
 
+function GoogleIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+      <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+    </svg>
+  )
+}
+
 function BackIcon() {
   return (
     <svg width="10" height="13" viewBox="0 0 10 13" fill="currentColor" style={{ flexShrink: 0 }}>
@@ -165,7 +176,11 @@ function formatTime(s) {
 }
 
 const TOKEN_KEY = 'yekipod.googleToken'
-const NO_ARTWORK = `${import.meta.env.BASE_URL}nothing_artwork_01.jpg`
+const NO_ARTWORK = `${import.meta.env.BASE_URL}balcony.jpg`
+
+// Background themes: name shown in the menu -> image in public/
+const BACKGROUNDS = { mano: 'mano.png', balcony: 'balcony.jpg' }
+const BG_KEY = 'yekipod.background'
 
 // True when running as an installed app (Chrome "Install" / Add to Home Screen).
 function useStandalone() {
@@ -402,6 +417,7 @@ const i18n = {
     uploadComplete: "Done!",
     uploadFailed: "Upload failed",
     close: "Close",
+    background: "Background",
     walkman: "Walkman view",
     walkmanOn: "On",
     walkmanOff: "Off",
@@ -438,6 +454,7 @@ const i18n = {
     uploadComplete: "完了しました！",
     uploadFailed: "アップロードに失敗しました",
     close: "閉じる",
+    background: "背景",
     walkman: "ウォークマン表示",
     walkmanOn: "オン",
     walkmanOff: "オフ",
@@ -518,6 +535,17 @@ export default function App() {
     setPipWin(w)
   }
   const closePopOut = () => pipWin?.close()
+
+  const [background, setBackground] = useState(() => {
+    const v = localStorage.getItem(BG_KEY)
+    return v in BACKGROUNDS ? v : 'mano'
+  })
+  const cycleBackground = () => {
+    const names = Object.keys(BACKGROUNDS)
+    const next = names[(names.indexOf(background) + 1) % names.length]
+    setBackground(next)
+    localStorage.setItem(BG_KEY, next)
+  }
 
   const setWalkman = (on) => {
     setWalkmanPref(on)
@@ -956,7 +984,7 @@ export default function App() {
 
   return (
     <div style={{
-      background: `linear-gradient(to bottom, rgba(0,0,0,0.55), rgba(0,0,0,0)), linear-gradient(rgba(0,0,0,0.6), rgba(0,0,0,0.6)), url(${import.meta.env.BASE_URL}new_mano.png)`,
+      background: `linear-gradient(to bottom, rgba(0,0,0,0.55), rgba(0,0,0,0)), linear-gradient(rgba(0,0,0,0.6), rgba(0,0,0,0.6)), url(${import.meta.env.BASE_URL}${BACKGROUNDS[background]})`,
       backgroundSize: "100% 65vh, cover, cover",
       backgroundPosition: "top, center, center",
       backgroundAttachment: "fixed, fixed, fixed",
@@ -1002,6 +1030,12 @@ export default function App() {
             {/* Switch Language */}
             <button onClick={() => setLang(lang === "en" ? "ja" : "en")} style={menuItemStyle}>
               {t.language}
+            </button>
+
+            {/* Background theme */}
+            <button onClick={cycleBackground} style={{ ...menuItemStyle, display: "flex", justifyContent: "space-between" }}>
+              <span>{t.background}</span>
+              <span style={{ color: "#9fd3ff" }}>{background}</span>
             </button>
 
             {/* Walkman view toggle */}
@@ -1341,15 +1375,8 @@ export default function App() {
             <Logo onClick={() => { setSelectedAlbum(null); window.scrollTo(0, 0) }} />
             <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
               {!accessToken && (
-                <button onClick={login} style={{
-                  padding: "8px 16px", color: "white", cursor: "pointer",
-                  fontFamily: "'Rajdhani', system-ui, Avenir, Helvetica, Arial, sans-serif",
-                  fontWeight: 600, letterSpacing: "0.02em", fontSize: "16px",
-                  background: "linear-gradient(135deg, rgba(96,138,180,0.85), rgba(32,58,90,0.85))",
-                  border: "1px solid rgba(255,255,255,0.15)", borderRadius: "6px",
-                  boxShadow: "inset 0 1px 0 rgba(255,255,255,0.25), 0 2px 8px rgba(0,0,0,0.35)",
-                }}>
-                  {t.login}
+                <button onClick={login} className="google-login" aria-label={t.login} title={t.login}>
+                  <GoogleIcon />
                 </button>
               )}
               <div onClick={() => { setDrawerOpen(true); setDrawerView("menu") }} style={{ cursor: "pointer", fontSize: "24px" }}>☰</div>
