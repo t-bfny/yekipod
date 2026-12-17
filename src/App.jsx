@@ -4,6 +4,7 @@ import './App.css'
 import { PlaylistEditor } from './Playlists'
 import { coverUrl } from './playlistUtils'
 import { ArrowIcon } from './icons'
+import { AlbumTagEditor, TagManager } from './Tags'
 import { useGoogleLogin } from '@react-oauth/google'
 
 // Favorite marker: a bookmark, outlined when off and filled white when on.
@@ -124,6 +125,21 @@ function YoutubePlayerWithSidebar({ embedSrc, openHref, openLabel, videoStarted,
   )
 }
 
+// White play button that appears in the middle of a cover on hover; plays from the first track.
+function HoverPlay({ onPlay, label }) {
+  return (
+    <button
+      className="hover-play"
+      aria-label={label}
+      onClick={(e) => { e.stopPropagation(); onPlay() }}
+    >
+      <svg width="16" height="16" viewBox="0 0 18 18" fill="currentColor" style={{ marginLeft: "2px" }}>
+        <path d="M4 2l12 7-12 7V2z" />
+      </svg>
+    </button>
+  )
+}
+
 function PauseIcon() {
   return (
     <svg width="16" height="16" viewBox="0 0 18 18" fill="currentColor">
@@ -187,6 +203,7 @@ const BACKGROUNDS = { mano: 'mano.png', balcony: 'balcony.jpg' }
 const BG_KEY = 'yekipod.background'
 const HISTORY_KEY = 'yekipod.history'
 const YOUTUBE_KEY = 'yekipod.showYoutube'
+const SHELVES_KEY = 'yekipod.showTagShelves'
 const HISTORY_LIMIT = 300
 
 function formatPlayedAt(ms, lang) {
@@ -227,7 +244,9 @@ function formatClock(d) {
 function Walkman({ track, album, isPlaying, currentTime, duration, volume,
   onPrev, onNext, onToggle, onSeek, onVolume, onMinimize, onClose, onPop, pip, labels }) {
   const progress = duration ? (currentTime / duration) * 100 : 0
-  const art = album?.image || NO_ARTWORK
+  // shuffled tracks come from many albums: show each track's own album
+  const art = (track.fromShuffle ? track.image : album?.image) || NO_ARTWORK
+  const albumLabel = track.fromShuffle ? track.albumName : album?.name
   const nudgeVolume = (d) => onVolume(Math.round(Math.min(1, Math.max(0, volume + d)) * 100) / 100)
   const dockRef = useRef(null)
 
@@ -343,7 +362,7 @@ function Walkman({ track, album, isPlaying, currentTime, duration, volume,
           <div className="wm-card">
             <div className="wm-cover" style={{ backgroundImage: `url(${art})` }} />
             <div className="wm-title">{track.title}</div>
-            <div className="wm-album">{album?.name || ""}</div>
+            <div className="wm-album">{albumLabel || ""}</div>
             <div className="wm-touch">
               <button onClick={onPrev} aria-label="Previous"><PrevIcon /></button>
               <button className="wm-touch-main" onClick={onToggle} aria-label="Play/Pause">
@@ -444,6 +463,21 @@ const i18n = {
     logout: "Logout",
     favorites: "Favorites",
     history: "History",
+    playFromStart: "Play from the first track",
+    tags: "Tags",
+    tagShelves: "Tag shelves",
+    tagAll: "All",
+    tagAdd: "+ Tag",
+    tagRemove: "Remove",
+    tagCreate: "Add",
+    tagNewPlaceholder: "New tag",
+    tagShuffle: "Shuffle",
+    tagRename: "Click to rename",
+    tagDelete: "Delete",
+    tagNone: "No tags yet.",
+    tagManagerHint: "Click a tag name to rename it. Renaming to an existing tag merges them.",
+    tagSaveFailed: "Could not save the tags",
+    tagConfirmDelete: (tag) => `Delete the tag "${tag}"? It is removed from every album.`,
     playlists: "Playlists",
     plNew: "New playlist",
     plEdit: "Edit playlist",
@@ -480,6 +514,8 @@ const i18n = {
         "YouTube Playlists shows the playlists on your YouTube account.",
         "To rename tracks, click Edit titles under the track list and enter one title per line.",
         "To make a playlist, click New playlist under Playlists, enter a name, choose a cover and add up to 10 tracks.",
+        "To tag an album, open it and click + Tag under the title. Tagged albums appear on tag shelves and can be filtered in All Albums.",
+        "Click Shuffle on a tag shelf, or while filtering, to play that tag's tracks in random order.",
       ] },
       { title: "4. Install as an app", items: [
         "In Chrome, click the install icon at the right end of the address bar.",
@@ -489,6 +525,8 @@ const i18n = {
       ] },
       { title: "5. Other settings", items: [
         "Background: switches between mano and balcony.",
+        "Tags: renames, deletes, reorders and adds tags.",
+        "Tag shelves: shows or hides the tag shelves.",
         "YouTube Playlists: shows or hides the YouTube Playlists section.",
         "History: tracks played on this device, newest first. Click one to play it again.",
         "日本語 / English: switches the language.",
@@ -543,6 +581,21 @@ const i18n = {
     logout: "ログアウト",
     favorites: "お気に入り",
     history: "再生履歴",
+    playFromStart: "先頭から再生",
+    tags: "タグ",
+    tagShelves: "タグの棚",
+    tagAll: "すべて",
+    tagAdd: "＋ タグ",
+    tagRemove: "外す",
+    tagCreate: "追加",
+    tagNewPlaceholder: "新しいタグ",
+    tagShuffle: "シャッフル再生",
+    tagRename: "クリックで名前を変更",
+    tagDelete: "削除",
+    tagNone: "まだタグがありません。",
+    tagManagerHint: "タグ名をクリックすると名前を変更できます。既存のタグと同じ名前にすると1つにまとまります。",
+    tagSaveFailed: "タグを保存できませんでした",
+    tagConfirmDelete: (tag) => `タグ「${tag}」を削除しますか？すべてのアルバムから外れます。`,
     playlists: "プレイリスト",
     plNew: "新しいプレイリスト",
     plEdit: "プレイリストを編集",
@@ -579,6 +632,8 @@ const i18n = {
         "「YouTube再生リスト」には、YouTubeアカウントの再生リストが表示されます。",
         "曲名を変えるときは、曲一覧の下の「曲名を編集」をクリックし、1行に1曲ずつ入力します。",
         "プレイリストを作るときは、「プレイリスト」の「新しいプレイリスト」をクリックし、名前・ジャケット・曲（最大10曲）を選びます。",
+        "アルバムにタグを付けるときは、アルバムを開き、タイトルの下の「＋ タグ」をクリックします。タグを付けたアルバムは、タグの棚に並び、「すべてのアルバム」で絞り込めます。",
+        "タグの棚、または絞り込み中の「シャッフル再生」をクリックすると、そのタグの曲をランダムに再生します。",
       ] },
       { title: "4. アプリとしてインストールする", items: [
         "Chromeのアドレスバー右端のインストールボタンをクリックします。",
@@ -588,6 +643,8 @@ const i18n = {
       ] },
       { title: "5. そのほかの設定", items: [
         "背景: mano と balcony を切り替えます。",
+        "タグ: タグの名前の変更・削除・並べ替え・追加をします。",
+        "タグの棚: タグの棚を表示するかどうかを切り替えます。",
         "YouTube再生リスト: 「YouTube再生リスト」を表示するかどうかを切り替えます。",
         "再生履歴: この端末で再生した曲が新しい順に表示されます。クリックすると再生します。",
         "English / 日本語: 表示言語を切り替えます。",
@@ -800,6 +857,9 @@ export default function App() {
     setListTracksCache({})
     setUserPlaylists([])
     setPlaylistsFileId(null)
+    setTagsData({ order: [], albums: {} })
+    setTagsFileId(null)
+    setTagFilter(null)
     setOpenPlaylistId(null)
   }, [accessToken])
 
@@ -1080,6 +1140,14 @@ export default function App() {
       return list
     })
 
+  // Play an album from its first track (cover hover button).
+  const playAlbumFromStart = async (album) => {
+    const tracks = await loadTracksCached(album.id).catch(() => [])
+    if (!tracks.length) return
+    setCurrentAlbum({ ...album, tracks })
+    playTrack(tracks[0])
+  }
+
   // A playlist plays like an album whose tracks come from several albums.
   const playPlaylist = (pl, index) => {
     const tracks = pl.tracks.map((tr, i) => ({
@@ -1092,6 +1160,124 @@ export default function App() {
     }))
     setCurrentAlbum({ id: `playlist:${pl.id}`, name: pl.name, image: coverUrl(pl.cover), tracks, isPlaylist: true })
     playTrack(tracks[index])
+  }
+
+  // ----- Genre tags (tags.json in the Drive config folder) -----
+  // { order: [tag, ...], albums: { albumId: [tag, ...] } }
+  const [tagsData, setTagsData] = useState({ order: [], albums: {} })
+  const [tagsFileId, setTagsFileId] = useState(null)
+  const [tagFilter, setTagFilter] = useState(null)
+  const [showShelves, setShowShelves] = useState(() => localStorage.getItem(SHELVES_KEY) !== '0')
+  const toggleShelves = () => {
+    const next = !showShelves
+    setShowShelves(next)
+    localStorage.setItem(SHELVES_KEY, next ? '1' : '0')
+  }
+
+  useEffect(() => {
+    if (!accessToken) return
+    const headers = { Authorization: `Bearer ${accessToken}` }
+    fetch(`https://www.googleapis.com/drive/v3/files?q='${CONFIG_FOLDER_ID}'+in+parents+and+name='tags.json'+and+trashed=false&fields=files(id,name)`, { headers })
+      .then(res => res.json())
+      .then(async data => {
+        if (data.files?.length) {
+          setTagsFileId(data.files[0].id)
+          const saved = await fetch(`https://www.googleapis.com/drive/v3/files/${data.files[0].id}?alt=media`, { headers }).then(r => r.json())
+          setTagsData({ order: saved?.order || [], albums: saved?.albums || {} })
+        } else {
+          const empty = { order: [], albums: {} }
+          const file = await uploadFileToDrive(accessToken, new Blob([JSON.stringify(empty)], { type: 'application/json' }),
+            { name: 'tags.json', parents: [CONFIG_FOLDER_ID], mimeType: 'application/json' })
+          setTagsFileId(file.id)
+          setTagsData(empty)
+        }
+      })
+      .catch(err => console.warn('tags load failed', err))
+  }, [accessToken])
+
+  const persistTags = async (next) => {
+    const prev = tagsData
+    setTagsData(next) // show right away; roll back if Drive refuses
+    try {
+      if (!tagsFileId) throw new Error('tags.json is not loaded yet')
+      const res = await fetch(`https://www.googleapis.com/upload/drive/v3/files/${tagsFileId}?uploadType=media`, {
+        method: 'PATCH',
+        headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(next),
+      })
+      if (!res.ok) throw new Error(`save failed (${res.status})`)
+    } catch (err) {
+      setTagsData(prev)
+      alert(`${t.tagSaveFailed}: ${err.message}`)
+    }
+  }
+
+  const albumTags = (albumId) => tagsData.albums[albumId] || []
+  const tagCounts = tagsData.order.reduce((acc, tag) => {
+    acc[tag] = driveAlbums.filter(a => albumTags(a.id).includes(tag)).length
+    return acc
+  }, {})
+
+  const setAlbumTags = (albumId, list) => {
+    const order = [...tagsData.order, ...list.filter(tag => !tagsData.order.includes(tag))]
+    const albums = { ...tagsData.albums }
+    if (list.length) albums[albumId] = list
+    else delete albums[albumId]
+    persistTags({ order, albums })
+  }
+
+  const addTag = (name) => {
+    if (tagsData.order.includes(name)) return
+    persistTags({ ...tagsData, order: [...tagsData.order, name] })
+  }
+
+  const renameTag = (from, to) => {
+    const order = tagsData.order.includes(to)
+      ? tagsData.order.filter(tag => tag !== from) // merge into the existing tag
+      : tagsData.order.map(tag => tag === from ? to : tag)
+    const albums = {}
+    for (const [id, list] of Object.entries(tagsData.albums)) {
+      albums[id] = [...new Set(list.map(tag => tag === from ? to : tag))]
+    }
+    if (tagFilter === from) setTagFilter(to)
+    persistTags({ order, albums })
+  }
+
+  const deleteTag = (tag) => {
+    if (!window.confirm(t.tagConfirmDelete(tag))) return
+    const albums = {}
+    for (const [id, list] of Object.entries(tagsData.albums)) {
+      const rest = list.filter(x => x !== tag)
+      if (rest.length) albums[id] = rest
+    }
+    if (tagFilter === tag) setTagFilter(null)
+    persistTags({ order: tagsData.order.filter(x => x !== tag), albums })
+  }
+
+  const moveTag = (i, d) => {
+    const j = i + d
+    if (j < 0 || j >= tagsData.order.length) return
+    const order = [...tagsData.order]
+    ;[order[i], order[j]] = [order[j], order[i]]
+    persistTags({ ...tagsData, order })
+  }
+
+  // Shuffle every track of the albums that carry this tag.
+  const shuffleTag = async (tag) => {
+    const albums = driveAlbums.filter(a => albumTags(a.id).includes(tag))
+    if (!albums.length) return
+    const lists = await Promise.all(albums.map(a => loadTracksCached(a.id).catch(() => [])))
+    const pool = lists.flatMap((list, k) => list.map(tr => ({
+      ...tr, albumId: albums[k].id, albumName: albums[k].name, image: albums[k].image, fromShuffle: true,
+    })))
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1))
+      ;[pool[i], pool[j]] = [pool[j], pool[i]]
+    }
+    if (!pool.length) return
+    const tracks = pool.map((tr, i) => ({ ...tr, number: i + 1 }))
+    setCurrentAlbum({ id: `tag:${tag}`, name: `#${tag}`, image: null, tracks, isShuffle: true })
+    playTrack(tracks[0])
   }
 
   const toggleFavorite = (albumId) => {
@@ -1450,6 +1636,12 @@ export default function App() {
               <span style={{ color: "#9fd3ff" }}>{background}</span>
             </button>
 
+            {/* Tag shelves toggle */}
+            <button onClick={toggleShelves} style={{ ...menuItemStyle, display: "flex", justifyContent: "space-between" }}>
+              <span>{t.tagShelves}</span>
+              <span style={{ color: showShelves ? "#9fd3ff" : "#777" }}>{showShelves ? t.show : t.hide}</span>
+            </button>
+
             {/* YouTube Playlists toggle */}
             <button onClick={toggleYoutube} style={{ ...menuItemStyle, display: "flex", justifyContent: "space-between" }}>
               <span>{t.youTubePlaylists}</span>
@@ -1471,6 +1663,13 @@ export default function App() {
             <button onClick={() => setDrawerView("howto")} style={menuItemStyle}>
               {t.howTo}
             </button>
+
+            {/* Tags */}
+            {accessToken && (
+              <button onClick={() => setDrawerView("tags")} style={menuItemStyle}>
+                {t.tags}
+              </button>
+            )}
 
             {/* History */}
             <button onClick={() => setDrawerView("history")} style={menuItemStyle}>
@@ -1518,6 +1717,21 @@ export default function App() {
             <div style={{ padding: "16px 20px", color: "#555", fontSize: "11px", textAlign: "center" }}>
               {t.rights}
             </div>
+          </div>
+        )}
+
+        {/* Tags View */}
+        {drawerView === "tags" && (
+          <div style={{ flex: 1, overflowY: "auto" }}>
+            <TagManager
+              tags={tagsData.order}
+              counts={tagCounts}
+              onRename={renameTag}
+              onDelete={deleteTag}
+              onMove={moveTag}
+              onAdd={addTag}
+              t={t}
+            />
           </div>
         )}
 
@@ -1842,6 +2056,14 @@ export default function App() {
             }} className="album-jacket" />
             <div style={{ minWidth: 0, width: "100%" }}>
               <h2>{selectedAlbum.name}</h2>
+              {accessToken && (
+                <AlbumTagEditor
+                  allTags={tagsData.order}
+                  selected={albumTags(selectedAlbum.id)}
+                  onChange={list => setAlbumTags(selectedAlbum.id, list)}
+                  t={t}
+                />
+              )}
               <div style={{ marginTop: "8px" }}>
                 {(selectedAlbum.tracks || []).map((track) => (
                   <div key={track.number} style={{
@@ -2003,6 +2225,7 @@ export default function App() {
                     backgroundImage: `url(${album.image || NO_ARTWORK})`,
                     backgroundSize: "cover", backgroundPosition: "center",
                   }} />
+                  <HoverPlay onPlay={() => playAlbumFromStart(album)} label={t.playFromStart} />
                 </div>
               ))}
             </div>
@@ -2021,7 +2244,9 @@ export default function App() {
                 </button>
                 {userPlaylists.map(pl => (
                   <div key={pl.id} className="pl-card" onClick={() => { setOpenPlaylistId(pl.id); window.scrollTo(0, 0) }}>
-                    <div className="pl-card-cover" style={{ backgroundImage: `url(${coverUrl(pl.cover)})` }} />
+                    <div className="pl-card-cover" style={{ backgroundImage: `url(${coverUrl(pl.cover)})` }}>
+                      {pl.tracks.length > 0 && <HoverPlay onPlay={() => playPlaylist(pl, 0)} label={t.playFromStart} />}
+                    </div>
                     <span className="pl-card-name">{pl.name}</span>
                     <span className="pl-card-count">{pl.tracks.length} {t.plSongs}</span>
                   </div>
@@ -2030,14 +2255,46 @@ export default function App() {
             </div>
           )}
 
+          {/* Tag shelves (can be hidden from the menu) */}
+          {showShelves && tagsData.order.filter(tag => tagCounts[tag] > 0).map(tag => (
+            <div key={tag} style={{ padding: "24px 24px 0" }}>
+              <div style={sectionHeaderRowStyle}>
+                <h2 style={sectionHeadingStyle}>#{tag}</h2>
+                <button className="tag-shuffle" onClick={() => shuffleTag(tag)}>{t.tagShuffle}</button>
+              </div>
+              <div className="pl-row h-scroll">
+                {driveAlbums.filter(a => albumTags(a.id).includes(tag)).map(album => (
+                  <div key={album.id} className="pl-card" onClick={() => selectAlbum(album)}>
+                    <div className="pl-card-cover" style={{ backgroundImage: `url(${album.image || NO_ARTWORK})` }}>
+                      <HoverPlay onPlay={() => playAlbumFromStart(album)} label={t.playFromStart} />
+                    </div>
+                    <span className="pl-card-name">{album.name}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+
           {/* All Albums */}
           <div style={{ padding: "24px" }}>
             <div style={sectionHeaderRowStyle}>
               <h2 style={sectionHeadingStyle}>{t.allAlbums}</h2>
               <span onClick={() => setListView("all")} style={{ fontSize: "13px", color: "#aaa", cursor: "pointer" }}>{t.more}</span>
             </div>
+            {tagsData.order.some(tag => tagCounts[tag] > 0) && (
+              <div className="tag-filter">
+                <button className={`tag-option${tagFilter === null ? " is-on" : ""}`} onClick={() => setTagFilter(null)}>{t.tagAll}</button>
+                {tagsData.order.filter(tag => tagCounts[tag] > 0).map(tag => (
+                  <button key={tag} className={`tag-option${tagFilter === tag ? " is-on" : ""}`}
+                    onClick={() => setTagFilter(tagFilter === tag ? null : tag)}>
+                    {tag}
+                  </button>
+                ))}
+                {tagFilter && <button className="tag-shuffle" onClick={() => shuffleTag(tagFilter)}>{t.tagShuffle}</button>}
+              </div>
+            )}
             <div className="all-albums-grid">
-              {driveAlbums.map((album, i) => (
+              {(tagFilter ? driveAlbums.filter(a => albumTags(a.id).includes(tagFilter)) : driveAlbums).map((album, i) => (
                 <div key={album.id} className="card-enter" style={{ position: "relative", animationDelay: `${i * 25}ms` }}>
                   <button onClick={(e) => { e.stopPropagation(); toggleFavorite(album.id) }} style={{
                     position: "absolute", top: "4px", right: "4px",
@@ -2046,11 +2303,13 @@ export default function App() {
                   }}>
                     <BookmarkIcon filled={favoriteIds.includes(album.id)} />
                   </button>
-                  <div onClick={() => selectAlbum(album)} style={{
+                  <div onClick={() => selectAlbum(album)} className="cover-hover" style={{
                     aspectRatio: "1", borderRadius: "4px",
                     backgroundImage: `url(${album.image || NO_ARTWORK})`,
                     backgroundSize: "cover", backgroundPosition: "center", cursor: "pointer",
-                  }} />
+                  }}>
+                    <HoverPlay onPlay={() => playAlbumFromStart(album)} label={t.playFromStart} />
+                  </div>
                 </div>
               ))}
             </div>

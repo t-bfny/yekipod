@@ -753,3 +753,115 @@ html.wm-pip-doc body {
 .pl-crop-view img { position: absolute; left: 0; top: 0; max-width: none; user-select: none; pointer-events: none; }
 .pl-zoom { width: 260px; accent-color: #fff; }
 .pl-cropper .pl-actions { align-self: stretch; justify-content: flex-end; }
+
+/* ===== Genre tags ===== */
+.tag-editor { margin: 4px 0 6px; }
+.tag-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.tag-chip {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 3px 4px 3px 10px; border-radius: 999px;
+  background: rgba(255,255,255,0.12); color: #eee; font-size: 12px;
+}
+.tag-chip button {
+  width: 18px; height: 18px; padding: 0; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: none; border: none; color: #aaa;
+}
+.tag-chip button:hover { border: none; color: #fff; background: rgba(255,255,255,0.15); }
+.tag-add {
+  padding: 3px 10px; border-radius: 999px; font-size: 12px;
+  background: none; border: 1px dashed rgba(255,255,255,0.35); color: #bbb;
+}
+.tag-add:hover { border-color: #fff; color: #fff; }
+
+.tag-picker {
+  margin-top: 8px; padding: 10px; max-width: 420px;
+  background: rgba(20,20,20,0.92); border: 1px solid #333; border-radius: 8px;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.tag-option {
+  padding: 4px 12px; border-radius: 999px; font-size: 12px;
+  background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.22); color: #ccc;
+}
+.tag-option:hover { border-color: rgba(255,255,255,0.6); color: #fff; }
+.tag-option.is-on { background: #fff; border-color: #fff; color: #111; }
+
+.tag-new { display: flex; gap: 6px; }
+.tag-new input {
+  flex: 1; min-width: 0; padding: 6px 10px; font-size: 13px;
+  background: #111; border: 1px solid #333; border-radius: 6px; color: #fff;
+}
+.tag-new button {
+  padding: 6px 14px; font-size: 13px; border-radius: 6px;
+  background: none; border: 1px solid #444; color: #ccc;
+}
+.tag-new button:hover:not(:disabled) { color: #fff; border-color: #777; }
+.tag-new button:disabled { opacity: 0.4; cursor: default; }
+
+.tag-filter { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: -4px 0 14px; }
+.tag-shuffle {
+  padding: 4px 12px; border-radius: 999px; font-size: 12px;
+  background: none; border: 1px solid rgba(255,255,255,0.35); color: #ddd;
+  font-family: 'Rajdhani', 'DotGothic16', system-ui, sans-serif; font-weight: 600; letter-spacing: 0.04em;
+}
+.tag-shuffle:hover { border-color: #fff; color: #fff; }
+
+/* tag manager in the drawer */
+.tag-manager { padding: 8px 0 20px; }
+.tag-row {
+  display: flex; align-items: center; gap: 4px;
+  padding: 4px 14px 4px 12px; border-bottom: 1px solid #222;
+}
+.tag-row-name {
+  flex: 1; min-width: 0; text-align: left; padding: 6px 8px; border-radius: 4px;
+  background: none; border: none; color: #eee; font-size: 14px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.tag-row-name:hover { border: none; background: #2a2a2a; }
+.tag-row-name small { margin-left: 8px; color: #777; font-size: 11px; }
+.tag-row input {
+  flex: 1; min-width: 0; padding: 6px 8px; font-size: 14px;
+  background: #111; border: 1px solid #555; border-radius: 4px; color: #fff;
+}
+.tag-row > button:not(.tag-row-name) {
+  width: 26px; height: 26px; padding: 0; border-radius: 4px; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  background: none; border: 1px solid #333; color: #aaa;
+}
+.tag-row > button:not(.tag-row-name):hover:not(:disabled) { color: #fff; border-color: #666; }
+.tag-row > button:disabled { opacity: 0.25; cursor: default; }
+.tag-new-manager { padding: 14px 14px 0; }
+.tag-empty { padding: 10px 20px 0; margin: 0; font-size: 12px; color: #777; line-height: 1.6; }
+
+/* ===== Hover play button on covers ===== */
+.favorite-album,
+.pl-card-cover,
+.cover-hover { position: relative; }
+
+.hover-play {
+  position: absolute; left: 50%; top: 50%;
+  width: 46px; height: 46px; padding: 0; border-radius: 50%;
+  transform: translate(-50%, -50%) scale(0.85);
+  display: flex; align-items: center; justify-content: center;
+  background: #fff; color: #111; border: none;
+  box-shadow: 0 4px 14px rgba(0,0,0,0.45);
+  opacity: 0; pointer-events: none;
+  transition: opacity 0.15s, transform 0.15s;
+  z-index: 2;
+}
+
+.favorite-album:hover .hover-play,
+.pl-card:hover .hover-play,
+.cover-hover:hover .hover-play {
+  opacity: 1; pointer-events: auto;
+  transform: translate(-50%, -50%) scale(1);
+}
+.favorite-album .hover-play { width: 56px; height: 56px; }
+.favorite-album .hover-play:hover,
+.pl-card .hover-play:hover,
+.cover-hover .hover-play:hover { border: none; transform: translate(-50%, -50%) scale(1.06); }
+
+/* touch screens have no hover: keep the button visible */
+@media (hover: none) {
+  .hover-play { opacity: 0.9; pointer-events: auto; transform: translate(-50%, -50%) scale(0.8); }
+}
