@@ -215,12 +215,23 @@ const canPopOut = typeof window !== 'undefined' && 'documentPictureInPicture' in
 
 // Portable-player style "now playing" device shown in app mode.
 // pip=true renders it inside the pop-out window (Document Picture-in-Picture).
+function formatClock(d) {
+  return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`
+}
+
 function Walkman({ track, album, isPlaying, currentTime, duration, volume,
   onPrev, onNext, onToggle, onSeek, onVolume, onMinimize, onClose, onPop, pip, labels }) {
   const progress = duration ? (currentTime / duration) * 100 : 0
   const art = album?.image || NO_ARTWORK
   const nudgeVolume = (d) => onVolume(Math.round(Math.min(1, Math.max(0, volume + d)) * 100) / 100)
   const dockRef = useRef(null)
+
+  // Clock on the screen's status bar
+  const [clock, setClock] = useState(() => formatClock(new Date()))
+  useEffect(() => {
+    const id = setInterval(() => setClock(formatClock(new Date())), 10_000)
+    return () => clearInterval(id)
+  }, [])
 
   // In-page position (dragged by the body). null = default bottom-right corner,
   // which is where it starts every time the app opens.
@@ -308,26 +319,37 @@ function Walkman({ track, album, isPlaying, currentTime, duration, volume,
         </div>
         <div className="wm-side wm-side-left"><span className="wm-hold" /></div>
 
-        <div className="wm-topline">
-          <span className="wm-brand">yekipod</span>
-          <span className="wm-led" />
+        {/* window controls along the top edge */}
+        <div className="wm-topbar">
+          <div className="wm-footer-group">
+            <button className="wm-mini" onClick={onMinimize}>{pip ? labels.dock : labels.minimize}</button>
+            {!pip && onPop && <button className="wm-mini" onClick={onPop}>{labels.pop}</button>}
+          </div>
+          <button className="wm-mini" onClick={onClose}>{labels.close}</button>
         </div>
 
+        {/* touch screen */}
         <div className="wm-screen">
-          <div className="wm-art" style={{ backgroundImage: `url(${art})` }} />
-          <div className="wm-screen-shade" />
-          <div className="wm-status">
-            <span>{isPlaying ? "PLAY" : "PAUSE"}</span>
-            <span className="wm-vol">VOL {Math.round(volume * 30)}</span>
+          <div className="wm-ambient" style={{ backgroundImage: `url(${art})` }} />
+          <div className="wm-statusbar">
+            <span className="wm-clock">{clock}</span>
+            <span>VOL {Math.round(volume * 30)}</span>
           </div>
-          <div className="wm-info">
-            <div className="wm-meter" aria-hidden="true">
-              {Array.from({ length: 14 }).map((_, i) => (
-                <i key={i} style={{ animationDelay: `${(i * 137) % 600}ms`, animationDuration: `${500 + (i * 71) % 400}ms` }} />
-              ))}
-            </div>
+
+          <div className="wm-card">
+            <div className="wm-cover" style={{ backgroundImage: `url(${art})` }} />
             <div className="wm-title">{track.title}</div>
             <div className="wm-album">{album?.name || ""}</div>
+            <div className="wm-touch">
+              <button onClick={onPrev} aria-label="Previous"><PrevIcon /></button>
+              <button className="wm-touch-main" onClick={onToggle} aria-label="Play/Pause">
+                {isPlaying ? <PauseIcon /> : <PlayIcon />}
+              </button>
+              <button onClick={onNext} aria-label="Next"><NextIcon /></button>
+            </div>
+          </div>
+
+          <div className="wm-progress">
             <input
               type="range" min="0" max={duration || 0} step="0.1" value={currentTime}
               onChange={e => onSeek(parseFloat(e.target.value))}
@@ -339,24 +361,21 @@ function Walkman({ track, album, isPlaying, currentTime, duration, volume,
               <span>-{formatTime(Math.max(0, duration - currentTime))}</span>
             </div>
           </div>
+
+          <div className="wm-meter" aria-hidden="true">
+            {Array.from({ length: 18 }).map((_, i) => (
+              <i key={i} style={{ animationDelay: `${(i * 137) % 600}ms`, animationDuration: `${500 + (i * 71) % 400}ms` }} />
+            ))}
+          </div>
+
+          <div className="wm-home" />
           <div className="wm-glare" />
         </div>
 
-        <div className="wm-controls">
-          <button className="wm-key" onClick={onPrev} aria-label="Previous"><PrevIcon /></button>
-          <button className="wm-key wm-key-main" onClick={onToggle} aria-label="Play/Pause">
-            {isPlaying ? <PauseIcon /> : <PlayIcon />}
-          </button>
-          <button className="wm-key" onClick={onNext} aria-label="Next"><NextIcon /></button>
-        </div>
-
-        <div className="wm-footer">
-          <div className="wm-footer-group">
-            <button className="wm-mini" onClick={onMinimize}>{pip ? labels.dock : labels.minimize}</button>
-            {!pip && onPop && <button className="wm-mini" onClick={onPop}>{labels.pop}</button>}
-          </div>
-          <span className="wm-grille" />
-          <button className="wm-mini" onClick={onClose}>{labels.close}</button>
+        {/* brand on the bottom bezel */}
+        <div className="wm-chin">
+          <span className="wm-led" />
+          <span className="wm-brand">yekipod</span>
         </div>
       </div>
     </div>
