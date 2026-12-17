@@ -866,3 +866,7 @@ html.wm-pip-doc body {
 @media (hover: none) {
   .hover-play { opacity: 0.9; pointer-events: auto; transform: translate(-50%, -50%) scale(0.8); }
 }
+
+/* home layout list: hidden sections are dimmed */
+.section-row-name.is-hidden { color: #666; }
+.section-row-name.is-hidden small { color: #555; }

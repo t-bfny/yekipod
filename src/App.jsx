@@ -1,4 +1,4 @@
-import { useRef, useState, useEffect } from "react"
+import { useRef, useState, useEffect, Fragment } from "react"
 import { createPortal } from "react-dom"
 import './App.css'
 import { PlaylistEditor } from './Playlists'
@@ -204,6 +204,8 @@ const BG_KEY = 'yekipod.background'
 const HISTORY_KEY = 'yekipod.history'
 const YOUTUBE_KEY = 'yekipod.showYoutube'
 const SHELVES_KEY = 'yekipod.showTagShelves'
+const SECTIONS_KEY = 'yekipod.homeSections'
+const SECTION_IDS = ['favorites', 'playlists', 'tags', 'allAlbums', 'youtube']
 const HISTORY_LIMIT = 300
 
 function formatPlayedAt(ms, lang) {
@@ -465,6 +467,9 @@ const i18n = {
     history: "History",
     playFromStart: "Play from the first track",
     tags: "Tags",
+    homeLayout: "Home layout",
+    homeLayoutHint: "Use the arrows to change the order. Click a name to show or hide it.",
+    sectionNames: { favorites: "Favorite Albums", playlists: "Playlists", tags: "Tag shelves", allAlbums: "All Albums", youtube: "YouTube Playlists" },
     tagShelves: "Tag shelves",
     tagAll: "All",
     tagAdd: "+ Tag",
@@ -526,8 +531,7 @@ const i18n = {
       { title: "5. Other settings", items: [
         "Background: switches between mano and balcony.",
         "Tags: renames, deletes, reorders and adds tags.",
-        "Tag shelves: shows or hides the tag shelves.",
-        "YouTube Playlists: shows or hides the YouTube Playlists section.",
+        "Home layout: changes the order of the sections on the home screen and shows or hides each one.",
         "History: tracks played on this device, newest first. Click one to play it again.",
         "日本語 / English: switches the language.",
       ] },
@@ -583,6 +587,9 @@ const i18n = {
     history: "再生履歴",
     playFromStart: "先頭から再生",
     tags: "タグ",
+    homeLayout: "棚の並び",
+    homeLayoutHint: "矢印で順番を入れ替えます。名前をクリックすると表示・非表示を切り替えます。",
+    sectionNames: { favorites: "よく使うアルバム", playlists: "プレイリスト", tags: "タグの棚", allAlbums: "すべてのアルバム", youtube: "YouTube再生リスト" },
     tagShelves: "タグの棚",
     tagAll: "すべて",
     tagAdd: "＋ タグ",
@@ -644,8 +651,7 @@ const i18n = {
       { title: "5. そのほかの設定", items: [
         "背景: mano と balcony を切り替えます。",
         "タグ: タグの名前の変更・削除・並べ替え・追加をします。",
-        "タグの棚: タグの棚を表示するかどうかを切り替えます。",
-        "YouTube再生リスト: 「YouTube再生リスト」を表示するかどうかを切り替えます。",
+        "棚の並び: トップ画面の各欄の順番と、表示・非表示を切り替えます。",
         "再生履歴: この端末で再生した曲が新しい順に表示されます。クリックすると再生します。",
         "English / 日本語: 表示言語を切り替えます。",
       ] },
@@ -784,17 +790,44 @@ export default function App() {
   })
 
   // Whether the YouTube Playlists section is shown
-  const [showYoutube, setShowYoutube] = useState(() => localStorage.getItem(YOUTUBE_KEY) !== '0')
-  const toggleYoutube = () => {
-    const next = !showYoutube
-    setShowYoutube(next)
-    localStorage.setItem(YOUTUBE_KEY, next ? '1' : '0')
-    if (!next) {
+  // Home sections: order and visibility, chosen in the menu. [{ id, visible }]
+  const [sections, setSections] = useState(() => {
+    let saved = null
+    try { saved = JSON.parse(localStorage.getItem(SECTIONS_KEY)) } catch { /* ignore */ }
+    const list = Array.isArray(saved)
+      ? saved.filter(x => SECTION_IDS.includes(x?.id))
+      : SECTION_IDS.map(id => ({
+        id,
+        // carry over the older separate switches
+        visible: id === 'youtube' ? localStorage.getItem(YOUTUBE_KEY) !== '0'
+          : id === 'tags' ? localStorage.getItem(SHELVES_KEY) !== '0'
+            : true,
+      }))
+    for (const id of SECTION_IDS) if (!list.some(x => x.id === id)) list.push({ id, visible: true })
+    return list
+  })
+  const saveSections = (next) => {
+    setSections(next)
+    localStorage.setItem(SECTIONS_KEY, JSON.stringify(next))
+  }
+  const visibleSections = sections.filter(x => x.visible).map(x => x.id)
+  const showYoutube = visibleSections.includes('youtube')
+  const toggleSection = (id) => {
+    const next = sections.map(x => x.id === id ? { ...x, visible: !x.visible } : x)
+    saveSections(next)
+    if (id === 'youtube' && !next.find(x => x.id === id).visible) {
       setSelectedPlaylist(null)
       setSelectedVideoId(null)
       setVideoStarted(false)
       setListView(v => v === 'youtube' ? null : v)
     }
+  }
+  const moveSection = (i, d) => {
+    const j = i + d
+    if (j < 0 || j >= sections.length) return
+    const next = [...sections]
+    ;[next[i], next[j]] = [next[j], next[i]]
+    saveSections(next)
   }
 
   const setWalkman = (on) => {
@@ -1167,12 +1200,6 @@ export default function App() {
   const [tagsData, setTagsData] = useState({ order: [], albums: {} })
   const [tagsFileId, setTagsFileId] = useState(null)
   const [tagFilter, setTagFilter] = useState(null)
-  const [showShelves, setShowShelves] = useState(() => localStorage.getItem(SHELVES_KEY) !== '0')
-  const toggleShelves = () => {
-    const next = !showShelves
-    setShowShelves(next)
-    localStorage.setItem(SHELVES_KEY, next ? '1' : '0')
-  }
 
   useEffect(() => {
     if (!accessToken) return
@@ -1580,6 +1607,188 @@ export default function App() {
     return data.items
   }
 
+  // Home screen sections, shown in the order (and visibility) chosen in the menu
+  const homeSections = {
+    favorites: (
+      <>
+            {/* Recently Used Albums */}
+            <div style={{ padding: "24px 24px 0 24px", overflow: "hidden" }}>
+              <div style={sectionHeaderRowStyle}>
+                <h2 style={sectionHeadingStyle}>{t.recentlyUsed}</h2>
+                <span onClick={() => setListView("recent")} style={{ fontSize: "13px", color: "#aaa", cursor: "pointer" }}>{t.more}</span>
+              </div>
+              <div ref={favoriteSliderRef} onMouseMove={handleMouseMove(favoriteSliderRef)} className="h-scroll" style={{ display: "flex", overflowX: "auto", overflowY: "hidden", gap: "16px", padding: "8px 0 20px", width: "100%" }}>
+                {driveAlbums.filter(album => favoriteIds.includes(album.id)).map((album, i) => (
+                  <div key={album.id} onClick={() => selectAlbum(album)} className="favorite-album card-enter" style={{
+                    minWidth: "80px", height: "80px", borderRadius: "50%",
+                    overflow: "hidden", flexShrink: 0, cursor: "pointer",
+                    animationDelay: `${i * 40}ms`,
+                  }}>
+                    <div className="favorite-album-spin" style={{
+                      width: "100%", height: "100%",
+                      backgroundImage: `url(${album.image || NO_ARTWORK})`,
+                      backgroundSize: "cover", backgroundPosition: "center",
+                    }} />
+                    <HoverPlay onPlay={() => playAlbumFromStart(album)} label={t.playFromStart} />
+                  </div>
+                ))}
+              </div>
+            </div>
+      </>
+    ),
+    playlists: (
+      <>
+            {/* Playlists */}
+            {accessToken && (
+              <div style={{ padding: "24px 24px 0" }}>
+                <div style={sectionHeaderRowStyle}>
+                  <h2 style={sectionHeadingStyle}>{t.playlists}</h2>
+                </div>
+                <div className="pl-row h-scroll">
+                  <button className="pl-card pl-card-new" onClick={() => setPlaylistEditor({ playlist: null })}>
+                    <span className="pl-card-plus">+</span>
+                    <span className="pl-card-name">{t.plNew}</span>
+                  </button>
+                  {userPlaylists.map(pl => (
+                    <div key={pl.id} className="pl-card" onClick={() => { setOpenPlaylistId(pl.id); window.scrollTo(0, 0) }}>
+                      <div className="pl-card-cover" style={{ backgroundImage: `url(${coverUrl(pl.cover)})` }}>
+                        {pl.tracks.length > 0 && <HoverPlay onPlay={() => playPlaylist(pl, 0)} label={t.playFromStart} />}
+                      </div>
+                      <span className="pl-card-name">{pl.name}</span>
+                      <span className="pl-card-count">{pl.tracks.length} {t.plSongs}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+      </>
+    ),
+    tags: (
+      <>
+            {/* Tag shelves (can be hidden from the menu) */}
+            {tagsData.order.filter(tag => tagCounts[tag] > 0).map(tag => (
+              <div key={tag} style={{ padding: "24px 24px 0" }}>
+                <div style={sectionHeaderRowStyle}>
+                  <h2 style={sectionHeadingStyle}>#{tag}</h2>
+                  <button className="tag-shuffle" onClick={() => shuffleTag(tag)}>{t.tagShuffle}</button>
+                </div>
+                <div className="pl-row h-scroll">
+                  {driveAlbums.filter(a => albumTags(a.id).includes(tag)).map(album => (
+                    <div key={album.id} className="pl-card" onClick={() => selectAlbum(album)}>
+                      <div className="pl-card-cover" style={{ backgroundImage: `url(${album.image || NO_ARTWORK})` }}>
+                        <HoverPlay onPlay={() => playAlbumFromStart(album)} label={t.playFromStart} />
+                      </div>
+                      <span className="pl-card-name">{album.name}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+      </>
+    ),
+    allAlbums: (
+      <>
+            {/* All Albums */}
+            <div style={{ padding: "24px" }}>
+              <div style={sectionHeaderRowStyle}>
+                <h2 style={sectionHeadingStyle}>{t.allAlbums}</h2>
+                <span onClick={() => setListView("all")} style={{ fontSize: "13px", color: "#aaa", cursor: "pointer" }}>{t.more}</span>
+              </div>
+              {tagsData.order.some(tag => tagCounts[tag] > 0) && (
+                <div className="tag-filter">
+                  <button className={`tag-option${tagFilter === null ? " is-on" : ""}`} onClick={() => setTagFilter(null)}>{t.tagAll}</button>
+                  {tagsData.order.filter(tag => tagCounts[tag] > 0).map(tag => (
+                    <button key={tag} className={`tag-option${tagFilter === tag ? " is-on" : ""}`}
+                      onClick={() => setTagFilter(tagFilter === tag ? null : tag)}>
+                      {tag}
+                    </button>
+                  ))}
+                  {tagFilter && <button className="tag-shuffle" onClick={() => shuffleTag(tagFilter)}>{t.tagShuffle}</button>}
+                </div>
+              )}
+              <div className="all-albums-grid">
+                {(tagFilter ? driveAlbums.filter(a => albumTags(a.id).includes(tagFilter)) : driveAlbums).map((album, i) => (
+                  <div key={album.id} className="card-enter" style={{ position: "relative", animationDelay: `${i * 25}ms` }}>
+                    <button onClick={(e) => { e.stopPropagation(); toggleFavorite(album.id) }} style={{
+                      position: "absolute", top: "4px", right: "4px",
+                      background: "none", border: "none", padding: 0, cursor: "pointer", zIndex: 1,
+                      lineHeight: 0, filter: "drop-shadow(0 1px 3px rgba(0,0,0,0.7))"
+                    }}>
+                      <BookmarkIcon filled={favoriteIds.includes(album.id)} />
+                    </button>
+                    <div onClick={() => selectAlbum(album)} className="cover-hover" style={{
+                      aspectRatio: "1", borderRadius: "4px",
+                      backgroundImage: `url(${album.image || NO_ARTWORK})`,
+                      backgroundSize: "cover", backgroundPosition: "center", cursor: "pointer",
+                    }}>
+                      <HoverPlay onPlay={() => playAlbumFromStart(album)} label={t.playFromStart} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+      </>
+    ),
+    youtube: (
+      <>
+            {/* YouTube Playlists (can be hidden from the menu) */}
+            <div style={{ padding: "24px" }}>
+              <div style={sectionHeaderRowStyle}>
+                <h2 style={sectionHeadingStyle}>{t.youTubePlaylists}</h2>
+                <span onClick={() => setListView("youtube")} style={{ fontSize: "13px", color: "#aaa", cursor: "pointer" }}>{t.more}</span>
+              </div>
+              {/* Play Area */}
+              {selectedPlaylist && (
+                <div style={{ marginTop: "24px", marginBottom: "24px" }}>
+                  <YoutubePlayerWithSidebar
+                    embedSrc={(selectedVideoId
+                      ? `https://www.youtube.com/embed/${selectedVideoId}?list=${selectedPlaylist}`
+                      : `https://www.youtube.com/embed/videoseries?list=${selectedPlaylist}`)
+                      + "&controls=1"
+                      + (videoStarted ? "&autoplay=1" : "")}
+                    openHref={selectedVideoId
+                      ? `https://www.youtube.com/watch?v=${selectedVideoId}&list=${selectedPlaylist}`
+                      : `https://www.youtube.com/playlist?list=${selectedPlaylist}`}
+                    openLabel={t.openOnYoutube}
+                    videoStarted={videoStarted}
+                    onStart={startYoutube}
+                    items={playlistItemsCache[selectedPlaylist] || []}
+                    selectedVideoId={selectedVideoId}
+                    onSelectVideo={videoId => playVideo(selectedPlaylist, videoId)}
+                  />
+                </div>
+              )}
+              {/* Playlist Grid */}
+              <div ref={youtubeSliderRef}
+                onMouseMove={handleMouseMove(youtubeSliderRef)}
+                className="youtube-playlists-grid h-scroll">
+                {playlists.map((pl) => (
+                  <div
+                    key={pl.id}
+                    className="playlist-card"
+                    onClick={() => {
+                      setSelectedPlaylist(pl.id);
+                      setSelectedVideoId(null);
+                      setEmbedError(false);
+                      setVideoStarted(false);
+                      ensurePlaylistItemsLoaded(pl.id);
+                    }}
+                  >
+                    <img
+                      src={pl.snippet.thumbnails.medium.url}
+                      alt={pl.snippet.title}
+                      style={{ width: "100%", borderRadius: "8px" }}
+                    />
+                    <div style={{ fontSize: "12px", marginTop: "6px" }}>
+                      {pl.snippet.title}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+      </>
+    ),
+  }
   return (
     <div style={{
       backgroundImage: `linear-gradient(to bottom, rgba(0,0,0,0.55), rgba(0,0,0,0)), linear-gradient(rgba(0,0,0,0.6), rgba(0,0,0,0.6)), url(${import.meta.env.BASE_URL}${BACKGROUNDS[background]})`,
@@ -1636,16 +1845,9 @@ export default function App() {
               <span style={{ color: "#9fd3ff" }}>{background}</span>
             </button>
 
-            {/* Tag shelves toggle */}
-            <button onClick={toggleShelves} style={{ ...menuItemStyle, display: "flex", justifyContent: "space-between" }}>
-              <span>{t.tagShelves}</span>
-              <span style={{ color: showShelves ? "#9fd3ff" : "#777" }}>{showShelves ? t.show : t.hide}</span>
-            </button>
-
-            {/* YouTube Playlists toggle */}
-            <button onClick={toggleYoutube} style={{ ...menuItemStyle, display: "flex", justifyContent: "space-between" }}>
-              <span>{t.youTubePlaylists}</span>
-              <span style={{ color: showYoutube ? "#9fd3ff" : "#777" }}>{showYoutube ? t.show : t.hide}</span>
+            {/* Home layout: order and visibility of the sections */}
+            <button onClick={() => setDrawerView("sections")} style={menuItemStyle}>
+              {t.homeLayout}
             </button>
 
             {/* Walkman view toggle */}
@@ -1717,6 +1919,23 @@ export default function App() {
             <div style={{ padding: "16px 20px", color: "#555", fontSize: "11px", textAlign: "center" }}>
               {t.rights}
             </div>
+          </div>
+        )}
+
+        {/* Home Layout View */}
+        {drawerView === "sections" && (
+          <div style={{ flex: 1, overflowY: "auto", padding: "8px 0 20px" }}>
+            {sections.map((sec, i) => (
+              <div key={sec.id} className="tag-row">
+                <button className={`tag-row-name section-row-name${sec.visible ? "" : " is-hidden"}`} onClick={() => toggleSection(sec.id)}>
+                  {t.sectionNames[sec.id]}
+                  <small>{sec.visible ? t.show : t.hide}</small>
+                </button>
+                <button onClick={() => moveSection(i, -1)} disabled={i === 0} aria-label="Move up"><ArrowIcon up /></button>
+                <button onClick={() => moveSection(i, 1)} disabled={i === sections.length - 1} aria-label="Move down"><ArrowIcon /></button>
+              </div>
+            ))}
+            <p className="tag-empty">{t.homeLayoutHint}</p>
           </div>
         )}
 
@@ -2207,171 +2426,7 @@ export default function App() {
             </div>
           </div>
 
-          {/* Recently Used Albums */}
-          <div style={{ padding: "24px 24px 0 24px", overflow: "hidden" }}>
-            <div style={sectionHeaderRowStyle}>
-              <h2 style={sectionHeadingStyle}>{t.recentlyUsed}</h2>
-              <span onClick={() => setListView("recent")} style={{ fontSize: "13px", color: "#aaa", cursor: "pointer" }}>{t.more}</span>
-            </div>
-            <div ref={favoriteSliderRef} onMouseMove={handleMouseMove(favoriteSliderRef)} className="h-scroll" style={{ display: "flex", overflowX: "auto", overflowY: "hidden", gap: "16px", padding: "8px 0 20px", width: "100%" }}>
-              {driveAlbums.filter(album => favoriteIds.includes(album.id)).map((album, i) => (
-                <div key={album.id} onClick={() => selectAlbum(album)} className="favorite-album card-enter" style={{
-                  minWidth: "80px", height: "80px", borderRadius: "50%",
-                  overflow: "hidden", flexShrink: 0, cursor: "pointer",
-                  animationDelay: `${i * 40}ms`,
-                }}>
-                  <div className="favorite-album-spin" style={{
-                    width: "100%", height: "100%",
-                    backgroundImage: `url(${album.image || NO_ARTWORK})`,
-                    backgroundSize: "cover", backgroundPosition: "center",
-                  }} />
-                  <HoverPlay onPlay={() => playAlbumFromStart(album)} label={t.playFromStart} />
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Playlists */}
-          {accessToken && (
-            <div style={{ padding: "24px 24px 0" }}>
-              <div style={sectionHeaderRowStyle}>
-                <h2 style={sectionHeadingStyle}>{t.playlists}</h2>
-              </div>
-              <div className="pl-row h-scroll">
-                <button className="pl-card pl-card-new" onClick={() => setPlaylistEditor({ playlist: null })}>
-                  <span className="pl-card-plus">+</span>
-                  <span className="pl-card-name">{t.plNew}</span>
-                </button>
-                {userPlaylists.map(pl => (
-                  <div key={pl.id} className="pl-card" onClick={() => { setOpenPlaylistId(pl.id); window.scrollTo(0, 0) }}>
-                    <div className="pl-card-cover" style={{ backgroundImage: `url(${coverUrl(pl.cover)})` }}>
-                      {pl.tracks.length > 0 && <HoverPlay onPlay={() => playPlaylist(pl, 0)} label={t.playFromStart} />}
-                    </div>
-                    <span className="pl-card-name">{pl.name}</span>
-                    <span className="pl-card-count">{pl.tracks.length} {t.plSongs}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Tag shelves (can be hidden from the menu) */}
-          {showShelves && tagsData.order.filter(tag => tagCounts[tag] > 0).map(tag => (
-            <div key={tag} style={{ padding: "24px 24px 0" }}>
-              <div style={sectionHeaderRowStyle}>
-                <h2 style={sectionHeadingStyle}>#{tag}</h2>
-                <button className="tag-shuffle" onClick={() => shuffleTag(tag)}>{t.tagShuffle}</button>
-              </div>
-              <div className="pl-row h-scroll">
-                {driveAlbums.filter(a => albumTags(a.id).includes(tag)).map(album => (
-                  <div key={album.id} className="pl-card" onClick={() => selectAlbum(album)}>
-                    <div className="pl-card-cover" style={{ backgroundImage: `url(${album.image || NO_ARTWORK})` }}>
-                      <HoverPlay onPlay={() => playAlbumFromStart(album)} label={t.playFromStart} />
-                    </div>
-                    <span className="pl-card-name">{album.name}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ))}
-
-          {/* All Albums */}
-          <div style={{ padding: "24px" }}>
-            <div style={sectionHeaderRowStyle}>
-              <h2 style={sectionHeadingStyle}>{t.allAlbums}</h2>
-              <span onClick={() => setListView("all")} style={{ fontSize: "13px", color: "#aaa", cursor: "pointer" }}>{t.more}</span>
-            </div>
-            {tagsData.order.some(tag => tagCounts[tag] > 0) && (
-              <div className="tag-filter">
-                <button className={`tag-option${tagFilter === null ? " is-on" : ""}`} onClick={() => setTagFilter(null)}>{t.tagAll}</button>
-                {tagsData.order.filter(tag => tagCounts[tag] > 0).map(tag => (
-                  <button key={tag} className={`tag-option${tagFilter === tag ? " is-on" : ""}`}
-                    onClick={() => setTagFilter(tagFilter === tag ? null : tag)}>
-                    {tag}
-                  </button>
-                ))}
-                {tagFilter && <button className="tag-shuffle" onClick={() => shuffleTag(tagFilter)}>{t.tagShuffle}</button>}
-              </div>
-            )}
-            <div className="all-albums-grid">
-              {(tagFilter ? driveAlbums.filter(a => albumTags(a.id).includes(tagFilter)) : driveAlbums).map((album, i) => (
-                <div key={album.id} className="card-enter" style={{ position: "relative", animationDelay: `${i * 25}ms` }}>
-                  <button onClick={(e) => { e.stopPropagation(); toggleFavorite(album.id) }} style={{
-                    position: "absolute", top: "4px", right: "4px",
-                    background: "none", border: "none", padding: 0, cursor: "pointer", zIndex: 1,
-                    lineHeight: 0, filter: "drop-shadow(0 1px 3px rgba(0,0,0,0.7))"
-                  }}>
-                    <BookmarkIcon filled={favoriteIds.includes(album.id)} />
-                  </button>
-                  <div onClick={() => selectAlbum(album)} className="cover-hover" style={{
-                    aspectRatio: "1", borderRadius: "4px",
-                    backgroundImage: `url(${album.image || NO_ARTWORK})`,
-                    backgroundSize: "cover", backgroundPosition: "center", cursor: "pointer",
-                  }}>
-                    <HoverPlay onPlay={() => playAlbumFromStart(album)} label={t.playFromStart} />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* YouTube Playlists (can be hidden from the menu) */}
-          {showYoutube && (
-          <div style={{ padding: "24px" }}>
-            <div style={sectionHeaderRowStyle}>
-              <h2 style={sectionHeadingStyle}>{t.youTubePlaylists}</h2>
-              <span onClick={() => setListView("youtube")} style={{ fontSize: "13px", color: "#aaa", cursor: "pointer" }}>{t.more}</span>
-            </div>
-            {/* Play Area */}
-            {selectedPlaylist && (
-              <div style={{ marginTop: "24px", marginBottom: "24px" }}>
-                <YoutubePlayerWithSidebar
-                  embedSrc={(selectedVideoId
-                    ? `https://www.youtube.com/embed/${selectedVideoId}?list=${selectedPlaylist}`
-                    : `https://www.youtube.com/embed/videoseries?list=${selectedPlaylist}`)
-                    + "&controls=1"
-                    + (videoStarted ? "&autoplay=1" : "")}
-                  openHref={selectedVideoId
-                    ? `https://www.youtube.com/watch?v=${selectedVideoId}&list=${selectedPlaylist}`
-                    : `https://www.youtube.com/playlist?list=${selectedPlaylist}`}
-                  openLabel={t.openOnYoutube}
-                  videoStarted={videoStarted}
-                  onStart={startYoutube}
-                  items={playlistItemsCache[selectedPlaylist] || []}
-                  selectedVideoId={selectedVideoId}
-                  onSelectVideo={videoId => playVideo(selectedPlaylist, videoId)}
-                />
-              </div>
-            )}
-            {/* Playlist Grid */}
-            <div ref={youtubeSliderRef}
-              onMouseMove={handleMouseMove(youtubeSliderRef)}
-              className="youtube-playlists-grid h-scroll">
-              {playlists.map((pl) => (
-                <div
-                  key={pl.id}
-                  className="playlist-card"
-                  onClick={() => {
-                    setSelectedPlaylist(pl.id);
-                    setSelectedVideoId(null);
-                    setEmbedError(false);
-                    setVideoStarted(false);
-                    ensurePlaylistItemsLoaded(pl.id);
-                  }}
-                >
-                  <img
-                    src={pl.snippet.thumbnails.medium.url}
-                    alt={pl.snippet.title}
-                    style={{ width: "100%", borderRadius: "8px" }}
-                  />
-                  <div style={{ fontSize: "12px", marginTop: "6px" }}>
-                    {pl.snippet.title}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-          )}
+          {visibleSections.map(id => <Fragment key={id}>{homeSections[id]}</Fragment>)}
         </>
       )
       }
