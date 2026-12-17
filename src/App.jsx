@@ -5,7 +5,7 @@ import { PlaylistEditor } from './Playlists'
 import { coverUrl, PLAYLIST_MAX } from './playlistUtils'
 import { ArrowIcon } from './icons'
 import { AlbumTagEditor, TagManager } from './Tags'
-import { ensureFolders, migrateLegacy } from './driveFolders'
+import { ensureFolders } from './driveFolders'
 import { useGoogleLogin } from '@react-oauth/google'
 
 // Favorite marker: a bookmark, outlined when off and filled white when on.
@@ -454,17 +454,10 @@ function Walkman({ track, album, isPlaying, currentTime, duration, volume,
   )
 }
 
-// The hand-made folders yekipod used before each user got their own folder.
-// Only used by the one-time copy in the menu (Move to new folder).
-const LEGACY_FOLDERS = {
-  music: '1c1z8Wj7ld420FVUG__qGYNN9q9X310y1',
-  artwork: '1tRI2Vb4DryCfrV9hPJN8IikNON2jPfRR',
-  config: '1GSuRQ7pW0T-uR3kIuCbR8ZJQNym4oj1p',
-}
-
-// Sign-in asks for Drive only. YouTube is asked for later, only by people who
-// show the YouTube section.
-const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive'
+// Sign-in asks only for the files yekipod itself creates (drive.file), so users
+// never grant access to the rest of their Drive. YouTube is asked for later,
+// only by people who show the YouTube section.
+const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file'
 const YOUTUBE_SCOPE = 'https://www.googleapis.com/auth/youtube.readonly'
 
 // Upload names tracks "01 Title.ext" in the chosen order, so a file only needs its title.
@@ -519,20 +512,7 @@ const i18n = {
     youTubePlaylists: "YouTube Playlists",
     youtubeConnectText: "To show your YouTube playlists, connect yekipod to YouTube.",
     youtubeConnect: "Connect YouTube",
-    migrate: "Move to new folder",
-    migrateSteps: [
-      "Copies your albums, cover images, favorites, playlists and tags from the old Drive folders into the yekipod folder.",
-      "The old folders are not changed.",
-      "Click Start copying. Keep this page open until it finishes.",
-      "If it stops partway, click Start copying again to continue from where it stopped.",
-    ],
-    migrateStart: "Start copying",
-    migrateRunning: "Copying…",
-    migrateAlbums: "Albums",
-    migrateArtwork: "Cover images…",
-    migrateConfig: "Favorites, playlists and tags…",
-    migrateDone: "Done. Reloading…",
-    migrateFailed: "Stopped:",
+    foldersError: "Could not open the yekipod folder in Google Drive. Log out, then log in again.",
     more: "more >>",
     back: "back",
     logout: "Logout",
@@ -658,20 +638,7 @@ const i18n = {
     youTubePlaylists: "YouTube再生リスト",
     youtubeConnectText: "YouTubeの再生リストを表示するには、YouTubeと連携します。",
     youtubeConnect: "YouTubeと連携",
-    migrate: "新しいフォルダへ移行",
-    migrateSteps: [
-      "今までのDriveフォルダにあるアルバム、ジャケット画像、お気に入り、プレイリスト、タグを、yekipodフォルダにコピーします。",
-      "元のフォルダは変更しません。",
-      "「コピーを開始」をクリックします。終わるまでこの画面を開いたままにします。",
-      "途中で止まった場合は、もう一度「コピーを開始」をクリックします。続きからコピーします。",
-    ],
-    migrateStart: "コピーを開始",
-    migrateRunning: "コピー中…",
-    migrateAlbums: "アルバム",
-    migrateArtwork: "ジャケット画像…",
-    migrateConfig: "お気に入り・プレイリスト・タグ…",
-    migrateDone: "完了しました。再読み込みします…",
-    migrateFailed: "停止しました:",
+    foldersError: "Google Driveのyekipodフォルダを開けませんでした。ログアウトして、もう一度ログインします。",
     more: "more >>",
     back: "戻る",
     logout: "ログアウト",
@@ -960,29 +927,6 @@ export default function App() {
     return () => { alive = false }
   }, [accessToken])
 
-  // One-time copy from the old hand-made folders into the user's yekipod folder.
-  const [migration, setMigration] = useState(null) // null | { running, text, error }
-  const runMigration = async () => {
-    if (!folders || migration?.running) return
-    setMigration({ running: true, text: '' })
-    try {
-      const res = await migrateLegacy(accessToken, folders, LEGACY_FOLDERS, p => setMigration({
-        running: true,
-        text: p.step === 'albums' ? `${t.migrateAlbums} ${p.done + 1}/${p.total} ${p.name}`
-          : p.step === 'artwork' ? t.migrateArtwork : t.migrateConfig,
-      }))
-      // play history lives on this device: point it at the copies too
-      updateHistory(prev => prev.map(e => ({
-        ...e,
-        trackId: res.trackMap[e.trackId] || e.trackId,
-        albumId: res.albumMap[e.albumId] || e.albumId,
-      })))
-      setMigration({ running: false, done: true, text: t.migrateDone })
-      setTimeout(() => window.location.reload(), 1500)
-    } catch (err) {
-      setMigration({ running: false, error: err.message })
-    }
-  }
 
   const [selectedAlbum, setSelectedAlbum] = useState(null)
   const favoriteSliderRef = useRef(null)
@@ -2085,13 +2029,6 @@ export default function App() {
               </button>
             )}
 
-            {/* One-time copy from the old folders */}
-            {accessToken && (
-              <button onClick={() => setDrawerView("migrate")} style={menuItemStyle}>
-                {t.migrate}
-              </button>
-            )}
-
             {/* History */}
             <button onClick={() => setDrawerView("history")} style={menuItemStyle}>
               {t.history}
@@ -2184,22 +2121,6 @@ export default function App() {
                 </ul>
               </section>
             ))}
-          </div>
-        )}
-
-        {/* Migrate View */}
-        {drawerView === "migrate" && (
-          <div className="howto migrate" style={{ flex: 1, overflowY: "auto", padding: "8px 20px 24px" }}>
-            <ul>
-              {t.migrateSteps.map(item => <li key={item}>{item}</li>)}
-            </ul>
-            <button type="button" className="migrate-start" onClick={runMigration}
-              disabled={!folders || migration?.running || migration?.done}>
-              {migration?.running ? t.migrateRunning : t.migrateStart}
-            </button>
-            {migration?.text && <p className="migrate-status">{migration.text}</p>}
-            {migration?.error && <p className="migrate-error">{t.migrateFailed} {migration.error}</p>}
-            {foldersError && <p className="migrate-error">{foldersError}</p>}
           </div>
         )}
 
@@ -2662,6 +2583,7 @@ export default function App() {
             </div>
           </div>
 
+          {foldersError && <p className="folders-error">{t.foldersError} {foldersError}</p>}
           {visibleSections.map(id => <Fragment key={id}>{homeSections[id]}</Fragment>)}
         </>
       )

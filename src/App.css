@@ -910,17 +910,11 @@ html.wm-pip-doc body {
   background: rgba(0,0,0,0.35);
 }
 .connect-youtube p { margin: 0; font-size: 13px; color: #bbb; }
-.connect-youtube button,
-.migrate-start {
+.connect-youtube button {
   padding: 8px 16px; border-radius: 999px; cursor: pointer;
   border: 1px solid rgba(255,255,255,0.35); background: rgba(255,255,255,0.08);
   color: #fff; font-size: 13px;
 }
-.connect-youtube button:hover,
-.migrate-start:hover:not(:disabled) { background: rgba(255,255,255,0.16); }
+.connect-youtube button:hover { background: rgba(255,255,255,0.16); }
 
-/* one-time copy from the old folders */
-.migrate-start { margin-top: 12px; }
-.migrate-start:disabled { opacity: 0.5; cursor: default; }
-.migrate-status { font-size: 12.5px; color: #ddd; margin: 12px 0 0; word-break: break-all; }
-.migrate-error { font-size: 12.5px; color: #ff8a8a; margin: 12px 0 0; }
+.folders-error { margin: 16px 24px 0; font-size: 13px; color: #ff8a8a; }
