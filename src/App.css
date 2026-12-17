@@ -276,6 +276,7 @@
 .youtube-playlists-grid {
   display: flex;
   overflow-x: auto;
+  overflow-y: hidden;
   gap: 12px;
   padding-bottom: 20px;
 }

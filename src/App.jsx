@@ -3,11 +3,12 @@ import { createPortal } from "react-dom"
 import './App.css'
 import { useGoogleLogin } from '@react-oauth/google'
 
-function StarIcon({ filled }) {
+// Favorite marker: a bookmark, outlined when off and filled white when on.
+function BookmarkIcon({ filled }) {
   return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill={filled ? "#f5c518" : "none"}
-      stroke={filled ? "#f5c518" : "#fff"} strokeWidth="1.6" strokeLinejoin="round">
-      <path d="M12 2.5l2.9 6.3 6.9.7-5.2 4.7 1.5 6.8L12 17.6l-6.1 3.4 1.5-6.8L2.2 9.5l6.9-.7z" />
+    <svg width="14" height="17" viewBox="0 0 20 24" fill={filled ? "#fff" : "none"}
+      stroke="#fff" strokeWidth="1.8" strokeLinejoin="round">
+      <path d="M4 2h12v20l-6-4.5L4 22z" />
     </svg>
   )
 }
@@ -455,14 +456,14 @@ const i18n = {
       ] },
       { title: "3. Play", items: [
         "Click an album, then click a track. When an album ends, the next album starts.",
-        "Click the star on an album to add it to Favorite Albums.",
+        "Click the bookmark on an album to add it to Favorite Albums.",
         "YouTube Playlists shows the playlists on your YouTube account.",
         "To rename tracks, click Edit titles under the track list and enter one title per line.",
       ] },
       { title: "4. Install as an app", items: [
         "In Chrome, click the install icon at the right end of the address bar.",
-        "In the installed app, the player appears as a Walkman. Turn it on or off with Walkman view in the menu.",
-        "Drag the Walkman to move it. Drag it out of the window to open it in its own window.",
+        "In the installed app, the player appears as a gadget. Turn it on or off with Gadget view in the menu.",
+        "Drag the gadget to move it. Drag it out of the window to open it in its own window.",
         "BAR switches to the bar player, DOCK returns the window to the app, STOP ends playback.",
       ] },
       { title: "5. Other settings", items: [
@@ -474,11 +475,11 @@ const i18n = {
     ],
     noHistory: "Nothing played yet.",
     clearHistory: "Clear history",
-    noFavorites: "No favorites yet. Star an album to add it here.",
+    noFavorites: "No favorites yet. Click the bookmark on an album to add it here.",
     loading: "Loading…",
     openOnYoutube: "Open on YouTube ↗",
     closePlayer: "Close player",
-    showWalkman: "Walkman view",
+    showWalkman: "Gadget view",
     language: "日本語",
     portfolio: "Links",
     rights: "© All rights reserved",
@@ -502,7 +503,7 @@ const i18n = {
     editTitlesFailed: "Rename failed",
     editTitlesEmpty: "Some lines are empty.",
     editTitlesCountMismatch: (got, want) => `${got} lines for ${want} tracks. Make them match.`,
-    walkman: "Walkman view",
+    walkman: "Gadget view",
     show: "Show",
     hide: "Hide",
     walkmanOn: "On",
@@ -536,14 +537,14 @@ const i18n = {
       ] },
       { title: "3. 再生する", items: [
         "アルバムをクリックし、曲をクリックします。アルバムの最後まで再生すると、次のアルバムに進みます。",
-        "アルバムの☆をクリックすると「よく使うアルバム」に追加されます。",
+        "アルバムのしおりマークをクリックすると「よく使うアルバム」に追加されます。",
         "「YouTube再生リスト」には、YouTubeアカウントの再生リストが表示されます。",
         "曲名を変えるときは、曲一覧の下の「曲名を編集」をクリックし、1行に1曲ずつ入力します。",
       ] },
       { title: "4. アプリとしてインストールする", items: [
         "Chromeのアドレスバー右端のインストールボタンをクリックします。",
-        "インストールしたアプリでは、プレーヤーがウォークマン表示になります。メニューの「ウォークマン表示」でオン・オフを切り替えます。",
-        "ウォークマンはドラッグで移動します。ウィンドウの外へドラッグすると、別ウィンドウで開きます。",
+        "インストールしたアプリでは、プレーヤーがガジェット表示になります。メニューの「ガジェット表示」でオン・オフを切り替えます。",
+        "ガジェットはドラッグで移動します。ウィンドウの外へドラッグすると、別ウィンドウで開きます。",
         "BAR で再生バー表示、DOCK で別ウィンドウをアプリに戻し、STOP で再生を止めます。",
       ] },
       { title: "5. そのほかの設定", items: [
@@ -555,11 +556,11 @@ const i18n = {
     ],
     noHistory: "まだ再生した曲がありません。",
     clearHistory: "履歴を消す",
-    noFavorites: "まだお気に入りがありません。⭐でアルバムを追加できます。",
+    noFavorites: "まだお気に入りがありません。アルバムのしおりマークをクリックすると追加されます。",
     loading: "読み込み中…",
     openOnYoutube: "YouTubeで開く ↗",
     closePlayer: "プレーヤーを閉じる",
-    showWalkman: "ウォークマン表示にする",
+    showWalkman: "ガジェット表示にする",
     language: "English",
     portfolio: "Links",
     rights: "© All rights reserved",
@@ -583,7 +584,7 @@ const i18n = {
     editTitlesFailed: "書き換えに失敗しました",
     editTitlesEmpty: "空の行があります。",
     editTitlesCountMismatch: (got, want) => `${got}行ありますが曲は${want}曲です。数を合わせてください。`,
-    walkman: "ウォークマン表示",
+    walkman: "ガジェット表示",
     show: "表示",
     hide: "非表示",
     walkmanOn: "オン",
@@ -1088,14 +1089,25 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentTrack])
 
+  // Album of a history entry: by id, else by name (entries saved without an album id).
+  const historyAlbum = (entry) =>
+    driveAlbums.find(a => a.id === entry.albumId) ||
+    driveAlbums.find(a => a.name === entry.albumName) ||
+    (entry.albumId ? { id: entry.albumId, name: entry.albumName, image: null } : null)
+
   const playFromHistory = async (entry) => {
-    const album = driveAlbums.find(a => a.id === entry.albumId)
-    if (!album) return
-    const tracks = await fetchAlbumTracks(album.id)
-    const track = tracks.find(tr => tr.id === entry.trackId) || tracks.find(tr => tr.number === entry.number)
+    const album = historyAlbum(entry)
+    if (!album || !accessToken) return
+    const tracks = await fetchAlbumTracks(album.id).catch(() => [])
+    // track ids survive renames; fall back to the title, then the track number
+    const track = tracks.find(tr => tr.id === entry.trackId) ||
+      tracks.find(tr => tr.title === entry.title) ||
+      tracks.find(tr => tr.number === entry.number)
     if (!track) return
     setCurrentAlbum({ ...album, tracks })
     playTrack(track)
+    setDrawerOpen(false)
+    setDrawerView("menu")
   }
 
   useEffect(() => {
@@ -1397,7 +1409,7 @@ export default function App() {
                 <p style={{ color: "#666", fontSize: "13px", padding: "20px", textAlign: "center" }}>{t.noHistory}</p>
               ) : (
                 history.map(entry => {
-                  const album = driveAlbums.find(a => a.id === entry.albumId)
+                  const album = historyAlbum(entry)
                   const playable = !!album && !!accessToken
                   return (
                     <div key={`${entry.trackId}-${entry.playedAt}`}
@@ -1803,7 +1815,7 @@ export default function App() {
               <h2 style={sectionHeadingStyle}>{t.recentlyUsed}</h2>
               <span onClick={() => setListView("recent")} style={{ fontSize: "13px", color: "#aaa", cursor: "pointer" }}>{t.more}</span>
             </div>
-            <div ref={favoriteSliderRef} onMouseMove={handleMouseMove(favoriteSliderRef)} className="h-scroll" style={{ display: "flex", overflowX: "auto", gap: "16px", paddingBottom: "20px", width: "100%" }}>
+            <div ref={favoriteSliderRef} onMouseMove={handleMouseMove(favoriteSliderRef)} className="h-scroll" style={{ display: "flex", overflowX: "auto", overflowY: "hidden", gap: "16px", padding: "8px 0 20px", width: "100%" }}>
               {driveAlbums.filter(album => favoriteIds.includes(album.id)).map((album, i) => (
                 <div key={album.id} onClick={() => selectAlbum(album)} className="favorite-album card-enter" style={{
                   minWidth: "80px", height: "80px", borderRadius: "50%",
@@ -1834,7 +1846,7 @@ export default function App() {
                     background: "none", border: "none", padding: 0, cursor: "pointer", zIndex: 1,
                     lineHeight: 0, filter: "drop-shadow(0 1px 3px rgba(0,0,0,0.7))"
                   }}>
-                    <StarIcon filled={favoriteIds.includes(album.id)} />
+                    <BookmarkIcon filled={favoriteIds.includes(album.id)} />
                   </button>
                   <div onClick={() => selectAlbum(album)} style={{
                     aspectRatio: "1", borderRadius: "4px",
