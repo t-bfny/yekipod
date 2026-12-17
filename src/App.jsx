@@ -115,7 +115,7 @@ function YoutubePlayerWithSidebar({ embedSrc, openHref, openLabel, videoStarted,
                 }}
               >
                 <img src={item.snippet.thumbnails?.default?.url} alt="" style={{ width: "72px", borderRadius: "4px", flexShrink: 0 }} />
-                <span style={{ fontSize: "12px", color: active ? "#fff" : "#ccc" }}>{item.snippet.title}</span>
+                <span className="clamp-3" title={item.snippet.title} style={{ fontSize: "12px", color: active ? "#fff" : "#ccc" }}>{item.snippet.title}</span>
               </div>
             )
           })}
