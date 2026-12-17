@@ -1983,13 +1983,13 @@ export default function App() {
         borderLeft: "1px solid #333",
       }}>
         {/* Drawer Header */}
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid #333" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 14px 16px 20px", borderBottom: "1px solid #333" }}>
           {drawerView !== "menu" ? (
             <button onClick={() => setDrawerView("menu")} style={{ background: "none", border: "none", color: "#aaa", fontSize: "14px", cursor: "pointer", padding: 0 }}>← {lang === "en" ? "Menu" : "メニュー"}</button>
           ) : (
             <span style={{ color: "#aaa", fontSize: "14px" }}>Menu</span>
           )}
-          <button onClick={() => { setDrawerOpen(false); setDrawerView("menu") }} style={{ background: "none", border: "none", color: "white", fontSize: "22px", cursor: "pointer", lineHeight: 1 }}>✕</button>
+          <button onClick={() => { setDrawerOpen(false); setDrawerView("menu") }} style={{ background: "none", border: "none", color: "white", fontSize: "22px", cursor: "pointer", lineHeight: 1, padding: 0 }}>✕</button>
         </div>
 
         {/* Menu View */}
