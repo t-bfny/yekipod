@@ -588,7 +588,7 @@ html.wm-pip-doc body {
 /* how-to guide in the drawer */
 .howto h3 {
   margin: 18px 0 6px;
-  font-family: 'Rajdhani', system-ui, sans-serif;
+  font-family: 'Rajdhani', 'DotGothic16', system-ui, sans-serif;
   font-size: 16px; font-weight: 600; letter-spacing: 0.02em;
   color: #fff;
 }

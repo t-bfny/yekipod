@@ -43,7 +43,8 @@ body {
 
 h1,
 h2 {
-  font-family: 'Rajdhani', system-ui, Avenir, Helvetica, Arial, sans-serif;
+  /* Latin in Rajdhani, Japanese falls through to DotGothic16 */
+  font-family: 'Rajdhani', 'DotGothic16', system-ui, Avenir, Helvetica, Arial, sans-serif;
   font-weight: 600;
   letter-spacing: 0.02em;
 }
