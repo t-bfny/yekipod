@@ -801,6 +801,7 @@ export default function App() {
   }, [accessToken])
   const [lang, setLang] = useState("en")
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const [linksOpen, setLinksOpen] = useState(false)
   const [drawerView, setDrawerView] = useState("menu") // "menu" | "favorites"
   const t = i18n[lang]
   const standalone = useStandalone()
@@ -2046,37 +2047,6 @@ export default function App() {
             )}
 
             {/* Spacer */}
-            <div style={{ height: "1px", background: "#333", margin: "8px 20px" }} />
-
-            {/* Portfolio */}
-            <a
-              href="https://yekipo.tech"
-              target="_blank"
-              rel="noopener noreferrer"
-              style={{ ...menuItemStyle, textDecoration: "none", display: "block" }}
-            >
-              {t.portfolio}
-            </a>
-
-            {/* Privacy policy (static page in public/) */}
-            <a
-              href={`${import.meta.env.BASE_URL}privacy.html`}
-              target="_blank"
-              rel="noopener noreferrer"
-              style={{ ...menuItemStyle, textDecoration: "none", display: "block" }}
-            >
-              {t.privacy}
-            </a>
-            <a
-              href={`${import.meta.env.BASE_URL}terms.html`}
-              target="_blank"
-              rel="noopener noreferrer"
-              style={{ ...menuItemStyle, textDecoration: "none", display: "block" }}
-            >
-              {t.terms}
-            </a>
-
-            {/* Spacer */}
             <div style={{ flex: 1 }} />
 
             {/* Logout */}
@@ -2091,6 +2061,24 @@ export default function App() {
               }} style={{ ...menuItemStyle, color: "#ff6b6b" }}>
                 {t.logout}
               </button>
+            )}
+
+            {/* Links: portfolio, privacy policy and terms, folded under one item */}
+            <button onClick={() => setLinksOpen(o => !o)} aria-expanded={linksOpen}
+              style={{ ...menuItemStyle, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <span>{t.portfolio}</span>
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="#888" strokeWidth="1.5"
+                strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
+                style={{ transform: linksOpen ? "rotate(180deg)" : "none", transition: "transform .15s" }}>
+                <path d="M3 4.5l3 3 3-3" />
+              </svg>
+            </button>
+            {linksOpen && (
+              <div className="menu-sublinks">
+                <a href="https://yekipo.tech" target="_blank" rel="noopener noreferrer">yekipo.tech</a>
+                <a href={`${import.meta.env.BASE_URL}privacy.html`} target="_blank" rel="noopener noreferrer">{t.privacy}</a>
+                <a href={`${import.meta.env.BASE_URL}terms.html`} target="_blank" rel="noopener noreferrer">{t.terms}</a>
+              </div>
             )}
 
             {/* All rights reserved */}

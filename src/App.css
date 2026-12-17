@@ -918,3 +918,11 @@ html.wm-pip-doc body {
 .connect-youtube button:hover { background: rgba(255,255,255,0.16); }
 
 .folders-error { margin: 16px 24px 0; font-size: 13px; color: #ff8a8a; }
+
+/* menu: items folded under Links */
+.menu-sublinks { display: flex; flex-direction: column; padding: 0 0 6px; }
+.menu-sublinks a {
+  display: block; padding: 9px 20px 9px 36px;
+  color: #bbb; font-size: 14px; text-decoration: none;
+}
+.menu-sublinks a:hover { color: #fff; background: rgba(255,255,255,0.05); }
