@@ -2,7 +2,7 @@ import { useRef, useState, useEffect, Fragment } from "react"
 import { createPortal } from "react-dom"
 import './App.css'
 import { PlaylistEditor } from './Playlists'
-import { coverUrl } from './playlistUtils'
+import { coverUrl, PLAYLIST_MAX } from './playlistUtils'
 import { ArrowIcon } from './icons'
 import { AlbumTagEditor, TagManager } from './Tags'
 import { useGoogleLogin } from '@react-oauth/google'
@@ -350,6 +350,7 @@ function Walkman({ track, album, isPlaying, currentTime, duration, volume,
           <div className="wm-footer-group">
             <button className="wm-mini" onClick={onMinimize}>{pip ? labels.dock : labels.minimize}</button>
           </div>
+          <span className="wm-speaker" aria-hidden="true" />
           <button className="wm-mini" onClick={onClose}>{labels.close}</button>
         </div>
 
@@ -485,6 +486,8 @@ const i18n = {
     tagConfirmDelete: (tag) => `Delete the tag "${tag}"? It is removed from every album.`,
     playlists: "Playlists",
     plNew: "New playlist",
+    plAddToPlaylist: "Add to playlist",
+    plAdded: (name) => `Added to "${name}"`,
     plEdit: "Edit playlist",
     plName: "Name",
     plCover: "Cover",
@@ -520,7 +523,7 @@ const i18n = {
         "To rename tracks, click Edit titles under the track list and enter one title per line.",
         "To make a playlist, click New playlist under Playlists, enter a name, choose a cover and add up to 10 tracks.",
         "To tag an album, open it and click + Tag under the title. Tagged albums appear on tag shelves and can be filtered in All Albums.",
-        "Click Shuffle on a tag shelf, or while filtering, to play that tag's tracks in random order.",
+        "Click Shuffle on a tag shelf to play that tag's tracks in random order.",
       ] },
       { title: "4. Install as an app", items: [
         "In Chrome, click the install icon at the right end of the address bar.",
@@ -605,6 +608,8 @@ const i18n = {
     tagConfirmDelete: (tag) => `タグ「${tag}」を削除しますか？すべてのアルバムから外れます。`,
     playlists: "プレイリスト",
     plNew: "新しいプレイリスト",
+    plAddToPlaylist: "プレイリストに追加",
+    plAdded: (name) => `「${name}」に追加しました`,
     plEdit: "プレイリストを編集",
     plName: "名前",
     plCover: "ジャケット",
@@ -640,7 +645,7 @@ const i18n = {
         "曲名を変えるときは、曲一覧の下の「曲名を編集」をクリックし、1行に1曲ずつ入力します。",
         "プレイリストを作るときは、「プレイリスト」の「新しいプレイリスト」をクリックし、名前・ジャケット・曲（最大10曲）を選びます。",
         "アルバムにタグを付けるときは、アルバムを開き、タイトルの下の「＋ タグ」をクリックします。タグを付けたアルバムは、タグの棚に並び、「すべてのアルバム」で絞り込めます。",
-        "タグの棚、または絞り込み中の「シャッフル再生」をクリックすると、そのタグの曲をランダムに再生します。",
+        "タグの棚の「シャッフル再生」をクリックすると、そのタグの曲をランダムに再生します。",
       ] },
       { title: "4. アプリとしてインストールする", items: [
         "Chromeのアドレスバー右端のインストールボタンをクリックします。",
@@ -1173,6 +1178,37 @@ export default function App() {
       return list
     })
 
+  // ----- "Add to playlist" from the bar's ⋮ menu -----
+  const [trackMenuView, setTrackMenuView] = useState("main") // "main" | "playlists"
+  const [toast, setToast] = useState('')
+  useEffect(() => {
+    if (!toast) return
+    const id = setTimeout(() => setToast(''), 2200)
+    return () => clearTimeout(id)
+  }, [toast])
+
+  // The playing track as a playlist entry (its own album, not a playlist or shuffle).
+  const currentTrackEntry = () => {
+    const fromAlbum = currentAlbum && !currentAlbum.isPlaylist && !currentAlbum.isShuffle
+    return {
+      id: currentTrack.id,
+      title: currentTrack.title,
+      albumId: currentTrack.albumId || (fromAlbum ? currentAlbum.id : null),
+      albumName: currentTrack.albumName || (fromAlbum ? currentAlbum.name : ''),
+    }
+  }
+
+  const addCurrentTrackToPlaylist = async (pl) => {
+    if (!currentTrack || pl.tracks.some(tr => tr.id === currentTrack.id) || pl.tracks.length >= PLAYLIST_MAX) return
+    setShowTrackMenu(false)
+    try {
+      await persistPlaylists(userPlaylists.map(p => p.id === pl.id ? { ...p, tracks: [...p.tracks, currentTrackEntry()] } : p))
+      setToast(t.plAdded(pl.name))
+    } catch (err) {
+      setToast(`${t.plSaveFailed}: ${err.message}`)
+    }
+  }
+
   // Play an album from its first track (cover hover button).
   const playAlbumFromStart = async (album) => {
     const tracks = await loadTracksCached(album.id).catch(() => [])
@@ -1703,7 +1739,6 @@ export default function App() {
                       {tag}
                     </button>
                   ))}
-                  {tagFilter && <button className="tag-shuffle" onClick={() => shuffleTag(tagFilter)}>{t.tagShuffle}</button>}
                 </div>
               )}
               <div className="all-albums-grid">
@@ -2217,6 +2252,7 @@ export default function App() {
       {playlistEditor && (
         <PlaylistEditor
           playlist={playlistEditor.playlist}
+          initialTracks={playlistEditor.initialTracks}
           albums={driveAlbums}
           loadTracks={loadTracksCached}
           t={t}
@@ -2509,7 +2545,7 @@ export default function App() {
               </div>
 
               <div style={{ position: "relative", flexShrink: 0 }}>
-                <button onClick={() => setShowTrackMenu(v => !v)} style={playerIconButtonStyle} aria-label="More"><MoreIcon /></button>
+                <button onClick={() => { setTrackMenuView("main"); setShowTrackMenu(v => !v) }} style={playerIconButtonStyle} aria-label="More"><MoreIcon /></button>
                 {showTrackMenu && (
                   <>
                     <div onClick={() => setShowTrackMenu(false)} style={{ position: "fixed", inset: 0, zIndex: 100 }} />
@@ -2518,12 +2554,47 @@ export default function App() {
                       background: "#222", border: "1px solid #333", borderRadius: "8px",
                       minWidth: "170px", overflow: "hidden", zIndex: 101,
                     }}>
-                      <button onClick={() => { setShowTrackMenu(false); setWalkman(true) }} style={{ ...menuItemStyle, fontSize: "13px", padding: "10px 16px" }}>
-                        {t.showWalkman}
-                      </button>
-                      <button onClick={closePlayer} style={{ ...menuItemStyle, fontSize: "13px", padding: "10px 16px" }}>
-                        {t.closePlayer}
-                      </button>
+                      {trackMenuView === "playlists" ? (
+                        <>
+                          <button onClick={() => setTrackMenuView("main")} style={{ ...menuItemStyle, fontSize: "12px", padding: "8px 16px", color: "#999" }}>
+                            ← {t.plAddToPlaylist}
+                          </button>
+                          <div style={{ maxHeight: "240px", overflowY: "auto" }}>
+                            {userPlaylists.map(pl => {
+                              const has = pl.tracks.some(tr => tr.id === currentTrack.id)
+                              const full = pl.tracks.length >= PLAYLIST_MAX
+                              return (
+                                <button key={pl.id} disabled={has || full}
+                                  onClick={() => addCurrentTrackToPlaylist(pl)}
+                                  style={{ ...menuItemStyle, fontSize: "13px", padding: "8px 16px", display: "flex", justifyContent: "space-between", gap: "12px", opacity: has || full ? 0.45 : 1, cursor: has || full ? "default" : "pointer" }}>
+                                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{pl.name}</span>
+                                  <span style={{ color: "#888", flexShrink: 0 }}>{has ? "✓" : `${pl.tracks.length}/${PLAYLIST_MAX}`}</span>
+                                </button>
+                              )
+                            })}
+                          </div>
+                          <button onClick={() => {
+                            setShowTrackMenu(false)
+                            setPlaylistEditor({ playlist: null, initialTracks: [currentTrackEntry()] })
+                          }} style={{ ...menuItemStyle, fontSize: "13px", padding: "10px 16px", borderTop: "1px solid #333" }}>
+                            + {t.plNew}
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          {accessToken && (
+                            <button onClick={() => setTrackMenuView("playlists")} style={{ ...menuItemStyle, fontSize: "13px", padding: "10px 16px" }}>
+                              {t.plAddToPlaylist}
+                            </button>
+                          )}
+                          <button onClick={() => { setShowTrackMenu(false); setWalkman(true) }} style={{ ...menuItemStyle, fontSize: "13px", padding: "10px 16px" }}>
+                            {t.showWalkman}
+                          </button>
+                          <button onClick={closePlayer} style={{ ...menuItemStyle, fontSize: "13px", padding: "10px 16px" }}>
+                            {t.closePlayer}
+                          </button>
+                        </>
+                      )}
                     </div>
                   </>
                 )}
@@ -2532,6 +2603,7 @@ export default function App() {
           </div>
         )
       }
+      {toast && <div className="toast" role="status">{toast}</div>}
       {currentTrack && (
         <audio
           ref={audioRef}

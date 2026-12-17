@@ -76,10 +76,10 @@ function CoverCropper({ img, t, onDone, onCancel }) {
 }
 
 // Create / edit a playlist: name, cover, up to PLAYLIST_MAX tracks picked from the albums.
-export function PlaylistEditor({ playlist, albums, loadTracks, t, onSave, onDelete, onClose, saving }) {
+export function PlaylistEditor({ playlist, initialTracks, albums, loadTracks, t, onSave, onDelete, onClose, saving }) {
   const [name, setName] = useState(playlist?.name || '')
   const [cover, setCover] = useState(playlist?.cover || SAMPLE_COVERS[0])
-  const [tracks, setTracks] = useState(playlist?.tracks || [])
+  const [tracks, setTracks] = useState(playlist?.tracks || initialTracks || [])
   const [query, setQuery] = useState('')
   const [openAlbumId, setOpenAlbumId] = useState(null)
   const [albumTracks, setAlbumTracks] = useState({})
