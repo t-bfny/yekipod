@@ -594,3 +594,24 @@ html.wm-pip-doc body {
 }
 .howto ul { margin: 0; padding-left: 18px; }
 .howto li { font-size: 12.5px; line-height: 1.6; color: #bbb; margin-bottom: 4px; }
+
+/* upload: track order preview with the numbers that will be added */
+.upload-order {
+  max-height: 200px; overflow-y: auto;
+  border: 1px solid #2a2a2a; border-radius: 6px;
+}
+.upload-order-row {
+  display: flex; align-items: center; gap: 4px;
+  padding: 4px 6px 4px 10px; border-bottom: 1px solid #222;
+}
+.upload-order-row:last-child { border-bottom: none; }
+.upload-order-name {
+  flex: 1; min-width: 0; font-size: 12px; color: #ccc;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.upload-order-row button {
+  width: 24px; height: 24px; padding: 0; border-radius: 4px;
+  background: none; border: 1px solid #333; color: #aaa; font-size: 12px;
+}
+.upload-order-row button:hover:not(:disabled) { color: #fff; border-color: #666; }
+.upload-order-row button:disabled { opacity: 0.25; cursor: default; }

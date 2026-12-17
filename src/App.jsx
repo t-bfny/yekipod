@@ -182,6 +182,7 @@ const NO_ARTWORK = `${import.meta.env.BASE_URL}balcony.jpg`
 const BACKGROUNDS = { mano: 'mano.png', balcony: 'balcony.jpg' }
 const BG_KEY = 'yekipod.background'
 const HISTORY_KEY = 'yekipod.history'
+const YOUTUBE_KEY = 'yekipod.showYoutube'
 const HISTORY_LIMIT = 300
 
 function formatPlayedAt(ms, lang) {
@@ -323,7 +324,6 @@ function Walkman({ track, album, isPlaying, currentTime, duration, volume,
         <div className="wm-topbar">
           <div className="wm-footer-group">
             <button className="wm-mini" onClick={onMinimize}>{pip ? labels.dock : labels.minimize}</button>
-            {!pip && onPop && <button className="wm-mini" onClick={onPop}>{labels.pop}</button>}
           </div>
           <button className="wm-mini" onClick={onClose}>{labels.close}</button>
         </div>
@@ -385,6 +385,16 @@ const MUSIC_FOLDER_ID = '1c1z8Wj7ld420FVUG__qGYNN9q9X310y1'
 const ARTWORK_FOLDER_ID = '1tRI2Vb4DryCfrV9hPJN8IikNON2jPfRR'
 const CONFIG_FOLDER_ID = '1GSuRQ7pW0T-uR3kIuCbR8ZJQNym4oj1p'
 
+// Upload names tracks "01 Title.ext" in the chosen order, so a file only needs its title.
+// A number the file already starts with is replaced, not doubled.
+function numberedTrackName(fileName, index, total) {
+  const ext = (fileName.match(/\.[^/.]+$/) || [''])[0]
+  const base = fileName.slice(0, fileName.length - ext.length)
+  const title = base.replace(/^\d+[\s._-]*/, '') || base
+  const width = Math.max(2, String(total).length)
+  return `${String(index + 1).padStart(width, '0')} ${title}${ext}`
+}
+
 function uploadFileToDrive(accessToken, file, metadata, onProgress) {
   return new Promise((resolve, reject) => {
     const boundary = 'yekipod_' + Math.random().toString(36).slice(2)
@@ -433,32 +443,32 @@ const i18n = {
     howTo: "How to",
     howToSections: [
       { title: "1. Sign in", items: [
-        "Press the round Google button at the top right.",
-        "Allow access to Google Drive (your music) and YouTube (your playlists).",
-        "You stay signed in for about an hour, even across reloads. After that, press the button again.",
+        "Click the round Google button at the top right.",
+        "Allow access to Google Drive and YouTube.",
       ] },
       { title: "2. Add albums", items: [
-        "Easiest: Menu > Upload Album. Enter the album name, pick a cover image (optional) and the audio files.",
-        "Or put them on Drive yourself: make one folder per album inside the yekipod music folder.",
-        "Start each file name with its track number, e.g. \"01 Intro.mp3\". The number sets the order and is hidden in the app.",
-        "Supported: mp3, m4a, flac, wav, mp4.",
-        "Cover art: put an image in the artwork folder with exactly the same name as the album folder, e.g. \"Onward & Upward.jpg\".",
+        "Click Upload Album in the menu.",
+        "Enter the album name and choose a cover image (optional) and the audio files.",
+        "Track numbers are added to the file names in the order shown. Use the arrows to change the order.",
+        "Click Upload.",
+        "Supported formats: mp3, m4a, flac, wav, mp4.",
       ] },
       { title: "3. Play", items: [
-        "Pick an album and click a track. When an album ends, the next album starts.",
-        "Star an album to put it in Favorite Albums.",
+        "Click an album, then click a track. When an album ends, the next album starts.",
+        "Click the star on an album to add it to Favorite Albums.",
         "YouTube Playlists shows the playlists on your YouTube account.",
-        "Edit titles (under the track list) renames the files on Drive, one title per line.",
+        "To rename tracks, click Edit titles under the track list and enter one title per line.",
       ] },
-      { title: "4. Install as an app (Walkman view)", items: [
-        "In Chrome, click the install icon at the right end of the address bar (or menu > Cast, save and share > Install page as app).",
-        "In the installed app the player turns into the Walkman. Menu > Walkman view switches it on or off.",
-        "Drag the Walkman to move it. Drag it past the window edge, or press POP, to give it its own window that stays on top.",
-        "BAR goes back to the plain bar, DOCK puts the window back, STOP ends playback.",
+      { title: "4. Install as an app", items: [
+        "In Chrome, click the install icon at the right end of the address bar.",
+        "In the installed app, the player appears as a Walkman. Turn it on or off with Walkman view in the menu.",
+        "Drag the Walkman to move it. Drag it out of the window to open it in its own window.",
+        "BAR switches to the bar player, DOCK returns the window to the app, STOP ends playback.",
       ] },
       { title: "5. Other settings", items: [
         "Background: switches between mano and balcony.",
-        "History: tracks you played on this device, newest first. Click one to play it again.",
+        "YouTube Playlists: shows or hides the YouTube Playlists section.",
+        "History: tracks played on this device, newest first. Click one to play it again.",
         "日本語 / English: switches the language.",
       ] },
     ],
@@ -468,6 +478,7 @@ const i18n = {
     loading: "Loading…",
     openOnYoutube: "Open on YouTube ↗",
     closePlayer: "Close player",
+    showWalkman: "Walkman view",
     language: "日本語",
     portfolio: "Links",
     rights: "© All rights reserved",
@@ -492,11 +503,12 @@ const i18n = {
     editTitlesEmpty: "Some lines are empty.",
     editTitlesCountMismatch: (got, want) => `${got} lines for ${want} tracks. Make them match.`,
     walkman: "Walkman view",
+    show: "Show",
+    hide: "Hide",
     walkmanOn: "On",
     walkmanOff: "Off",
     minimize: "BAR",
     stop: "STOP",
-    pop: "POP",
     dock: "DOCK",
   },
   ja: {
@@ -512,32 +524,32 @@ const i18n = {
     howTo: "使い方",
     howToSections: [
       { title: "1. ログイン", items: [
-        "右上の丸いGoogleボタンを押します。",
-        "Google Drive（音源）とYouTube（再生リスト）へのアクセスを許可してください。",
-        "ログインは約1時間、リロードしても保たれます。切れたらもう一度ボタンを押してください。",
+        "右上の丸いGoogleボタンをクリックします。",
+        "Google DriveとYouTubeへのアクセスを許可します。",
       ] },
       { title: "2. アルバムを追加する", items: [
-        "一番かんたんなのはメニュー >「アルバムをアップロード」。アルバム名、ジャケット画像（任意）、音源ファイルを選ぶだけです。",
-        "Driveに直接入れる場合は、yekipodの音楽フォルダの中にアルバムごとのフォルダを作ります。",
-        "ファイル名の先頭に曲番号を付けてください（例:「01 Intro.mp3」）。番号が曲順になり、アプリ上では表示されません。",
+        "メニューの「アルバムをアップロード」をクリックします。",
+        "アルバム名を入力し、ジャケット画像（任意）と音源ファイルを選びます。",
+        "ファイル名には、表示された順に曲番号が付きます。順番は矢印で入れ替えられます。",
+        "「アップロード」をクリックします。",
         "対応形式: mp3、m4a、flac、wav、mp4。",
-        "ジャケット: artworkフォルダに、アルバムのフォルダ名とまったく同じ名前の画像を置きます（例:「Onward & Upward.jpg」）。",
       ] },
       { title: "3. 再生する", items: [
-        "アルバムを選んで曲をクリックします。アルバムの最後まで行くと、次のアルバムが始まります。",
-        "☆を押したアルバムは「よく使うアルバム」に並びます。",
-        "「YouTube再生リスト」には、自分のYouTubeアカウントの再生リストが出ます。",
-        "曲一覧の下の「曲名を編集」で、Drive上のファイル名を1行1曲で書き換えられます。",
+        "アルバムをクリックし、曲をクリックします。アルバムの最後まで再生すると、次のアルバムに進みます。",
+        "アルバムの☆をクリックすると「よく使うアルバム」に追加されます。",
+        "「YouTube再生リスト」には、YouTubeアカウントの再生リストが表示されます。",
+        "曲名を変えるときは、曲一覧の下の「曲名を編集」をクリックし、1行に1曲ずつ入力します。",
       ] },
-      { title: "4. アプリとしてインストール（ウォークマン表示）", items: [
-        "Chromeのアドレスバー右端のインストールボタンを押します（メニュー >「キャスト、保存、共有」>「ページをアプリとしてインストール」でも可）。",
-        "インストールしたアプリでは、再生バーがウォークマンになります。メニュー >「ウォークマン表示」で切り替えられます。",
-        "ウォークマンはドラッグで動かせます。ウィンドウの外まで引っぱるか POP を押すと、常に最前面の別ウィンドウになります。",
-        "BAR で元の再生バー、DOCK で別ウィンドウを戻す、STOP で再生を止めます。",
+      { title: "4. アプリとしてインストールする", items: [
+        "Chromeのアドレスバー右端のインストールボタンをクリックします。",
+        "インストールしたアプリでは、プレーヤーがウォークマン表示になります。メニューの「ウォークマン表示」でオン・オフを切り替えます。",
+        "ウォークマンはドラッグで移動します。ウィンドウの外へドラッグすると、別ウィンドウで開きます。",
+        "BAR で再生バー表示、DOCK で別ウィンドウをアプリに戻し、STOP で再生を止めます。",
       ] },
       { title: "5. そのほかの設定", items: [
         "背景: mano と balcony を切り替えます。",
-        "再生履歴: この端末で再生した曲が新しい順に並びます。クリックでもう一度再生します。",
+        "YouTube再生リスト: 「YouTube再生リスト」を表示するかどうかを切り替えます。",
+        "再生履歴: この端末で再生した曲が新しい順に表示されます。クリックすると再生します。",
         "English / 日本語: 表示言語を切り替えます。",
       ] },
     ],
@@ -547,6 +559,7 @@ const i18n = {
     loading: "読み込み中…",
     openOnYoutube: "YouTubeで開く ↗",
     closePlayer: "プレーヤーを閉じる",
+    showWalkman: "ウォークマン表示にする",
     language: "English",
     portfolio: "Links",
     rights: "© All rights reserved",
@@ -571,11 +584,12 @@ const i18n = {
     editTitlesEmpty: "空の行があります。",
     editTitlesCountMismatch: (got, want) => `${got}行ありますが曲は${want}曲です。数を合わせてください。`,
     walkman: "ウォークマン表示",
+    show: "表示",
+    hide: "非表示",
     walkmanOn: "オン",
     walkmanOff: "オフ",
     minimize: "BAR",
     stop: "STOP",
-    pop: "POP",
     dock: "DOCK",
   }
 }
@@ -672,6 +686,20 @@ export default function App() {
     return next
   })
 
+  // Whether the YouTube Playlists section is shown
+  const [showYoutube, setShowYoutube] = useState(() => localStorage.getItem(YOUTUBE_KEY) !== '0')
+  const toggleYoutube = () => {
+    const next = !showYoutube
+    setShowYoutube(next)
+    localStorage.setItem(YOUTUBE_KEY, next ? '1' : '0')
+    if (!next) {
+      setSelectedPlaylist(null)
+      setSelectedVideoId(null)
+      setVideoStarted(false)
+      setListView(v => v === 'youtube' ? null : v)
+    }
+  }
+
   const setWalkman = (on) => {
     setWalkmanPref(on)
     localStorage.setItem('yekipod.walkman', on ? '1' : '0')
@@ -752,9 +780,9 @@ export default function App() {
   }
 
   useEffect(() => {
-    if (!accessToken) return
+    if (!accessToken || !showYoutube) return
     fetchAllPlaylists()
-  }, [accessToken])
+  }, [accessToken, showYoutube])
 
   // Smartphone-style momentum scrolling for mouse wheel input: wheel ticks
   // build up velocity (acceleration while actively scrolling) which then
@@ -946,6 +974,14 @@ export default function App() {
     }).then(res => res.json()).then(data => console.log('favorites保存:', data))
   }
 
+  const moveUploadTrack = (index, delta) => setUploadTrackFiles(prev => {
+    const next = [...prev]
+    const target = index + delta
+    if (target < 0 || target >= next.length) return prev
+    ;[next[index], next[target]] = [next[target], next[index]]
+    return next
+  })
+
   const uploadNewAlbum = async () => {
     const name = uploadAlbumName.trim()
     if (!name || uploadTrackFiles.length === 0) return
@@ -983,7 +1019,7 @@ export default function App() {
         setUploadStatus(`${t.uploadingTracks} (${i + 1}/${uploadTrackFiles.length})`)
         setUploadProgress(0)
         await uploadFileToDrive(accessToken, file, {
-          name: file.name,
+          name: numberedTrackName(file.name, i, uploadTrackFiles.length),
           parents: [folder.id],
         }, setUploadProgress)
       }
@@ -1268,6 +1304,12 @@ export default function App() {
               <span style={{ color: "#9fd3ff" }}>{background}</span>
             </button>
 
+            {/* YouTube Playlists toggle */}
+            <button onClick={toggleYoutube} style={{ ...menuItemStyle, display: "flex", justifyContent: "space-between" }}>
+              <span>{t.youTubePlaylists}</span>
+              <span style={{ color: showYoutube ? "#9fd3ff" : "#777" }}>{showYoutube ? t.show : t.hide}</span>
+            </button>
+
             {/* Walkman view toggle */}
             <button onClick={() => setWalkman(!walkmanMode)} style={{ ...menuItemStyle, display: "flex", justifyContent: "space-between" }}>
               <span>{t.walkman}</span>
@@ -1465,8 +1507,25 @@ export default function App() {
               style={{ marginBottom: "6px", fontSize: "13px", color: "#ccc" }}
             />
             {uploadTrackFiles.length > 0 && (
-              <div style={{ fontSize: "12px", color: "#888", marginBottom: "16px" }}>
-                {uploadTrackFiles.length} {t.uploadTracksSelected}
+              <div style={{ marginBottom: "16px" }}>
+                <div style={{ fontSize: "12px", color: "#888", marginBottom: "6px" }}>
+                  {uploadTrackFiles.length} {t.uploadTracksSelected}
+                </div>
+                <div className="upload-order">
+                  {uploadTrackFiles.map((file, i) => (
+                    <div key={`${file.name}-${file.size}-${file.lastModified}`} className="upload-order-row">
+                      <span className="upload-order-name">{numberedTrackName(file.name, i, uploadTrackFiles.length)}</span>
+                      <button
+                        onClick={() => moveUploadTrack(i, -1)} disabled={uploading || i === 0}
+                        aria-label="Move up"
+                      >↑</button>
+                      <button
+                        onClick={() => moveUploadTrack(i, 1)} disabled={uploading || i === uploadTrackFiles.length - 1}
+                        aria-label="Move down"
+                      >↓</button>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
 
@@ -1787,7 +1846,8 @@ export default function App() {
             </div>
           </div>
 
-          {/* YouTube Playlists */}
+          {/* YouTube Playlists (can be hidden from the menu) */}
+          {showYoutube && (
           <div style={{ padding: "24px" }}>
             <div style={sectionHeaderRowStyle}>
               <h2 style={sectionHeadingStyle}>{t.youTubePlaylists}</h2>
@@ -1842,6 +1902,7 @@ export default function App() {
               ))}
             </div>
           </div>
+          )}
         </>
       )
       }
@@ -1866,7 +1927,7 @@ export default function App() {
               onClose={closePlayer}
               onPop={canPopOut ? openPopOut : null}
               pip={!!pipWin}
-              labels={{ minimize: t.minimize, close: t.stop, pop: t.pop, dock: t.dock }}
+              labels={{ minimize: t.minimize, close: t.stop, dock: t.dock }}
             />
           )
           return pipWin ? createPortal(walkman, pipWin.document.body) : walkman
@@ -1933,6 +1994,9 @@ export default function App() {
                       background: "#222", border: "1px solid #333", borderRadius: "8px",
                       minWidth: "170px", overflow: "hidden", zIndex: 101,
                     }}>
+                      <button onClick={() => { setShowTrackMenu(false); setWalkman(true) }} style={{ ...menuItemStyle, fontSize: "13px", padding: "10px 16px" }}>
+                        {t.showWalkman}
+                      </button>
                       <button onClick={closePlayer} style={{ ...menuItemStyle, fontSize: "13px", padding: "10px 16px" }}>
                         {t.closePlayer}
                       </button>
