@@ -474,6 +474,8 @@
   border-radius: 1px;
 }
 .is-playing .wm-meter i { animation: wm-meter 600ms ease-in-out infinite alternate; }
+/* real spectrum: heights come from the analyser, so no keyframes */
+.is-playing .wm-meter.is-live i { animation: none; transition: height 60ms linear; }
 @keyframes wm-meter { 0% { height: 15%; } 50% { height: 85%; } 100% { height: 35%; } }
 
 /* touch-screen home indicator */
@@ -899,3 +901,26 @@ html.wm-pip-doc body {
   pointer-events: none;
 }
 @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+
+/* YouTube section before YouTube is connected */
+.connect-youtube {
+  display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  margin-top: 12px; padding: 14px 16px;
+  border: 1px solid rgba(255,255,255,0.12); border-radius: 10px;
+  background: rgba(0,0,0,0.35);
+}
+.connect-youtube p { margin: 0; font-size: 13px; color: #bbb; }
+.connect-youtube button,
+.migrate-start {
+  padding: 8px 16px; border-radius: 999px; cursor: pointer;
+  border: 1px solid rgba(255,255,255,0.35); background: rgba(255,255,255,0.08);
+  color: #fff; font-size: 13px;
+}
+.connect-youtube button:hover,
+.migrate-start:hover:not(:disabled) { background: rgba(255,255,255,0.16); }
+
+/* one-time copy from the old folders */
+.migrate-start { margin-top: 12px; }
+.migrate-start:disabled { opacity: 0.5; cursor: default; }
+.migrate-status { font-size: 12.5px; color: #ddd; margin: 12px 0 0; word-break: break-all; }
+.migrate-error { font-size: 12.5px; color: #ff8a8a; margin: 12px 0 0; }

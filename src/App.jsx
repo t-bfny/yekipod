@@ -5,6 +5,7 @@ import { PlaylistEditor } from './Playlists'
 import { coverUrl, PLAYLIST_MAX } from './playlistUtils'
 import { ArrowIcon } from './icons'
 import { AlbumTagEditor, TagManager } from './Tags'
+import { ensureFolders, migrateLegacy } from './driveFolders'
 import { useGoogleLogin } from '@react-oauth/google'
 
 // Favorite marker: a bookmark, outlined when off and filled white when on.
@@ -243,14 +244,60 @@ function formatClock(d) {
   return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
+const METER_BARS = 18
+
+// Split the spectrum into log-spaced bands (about 40Hz to 16kHz) so each bar
+// covers a musically even slice, then return the FFT bin range for each bar.
+function meterRanges(sampleRate, fftSize, count) {
+  const binHz = sampleRate / fftSize
+  const lo = Math.log(40), hi = Math.log(16000)
+  const ranges = []
+  let prev = Math.max(1, Math.floor(40 / binHz))
+  for (let i = 1; i <= count; i++) {
+    const edge = Math.max(prev + 1, Math.round(Math.exp(lo + (hi - lo) * i / count) / binHz))
+    ranges.push([prev, edge])
+    prev = edge
+  }
+  return ranges
+}
+
 function Walkman({ track, album, isPlaying, currentTime, duration, volume,
-  onPrev, onNext, onToggle, onSeek, onVolume, onMinimize, onClose, onPop, pip, labels }) {
+  onPrev, onNext, onToggle, onSeek, onVolume, onMinimize, onClose, onPop, pip, analyser, labels }) {
   const progress = duration ? (currentTime / duration) * 100 : 0
   // shuffled tracks come from many albums: show each track's own album
   const art = (track.fromShuffle ? track.image : album?.image) || NO_ARTWORK
   const albumLabel = track.fromShuffle ? track.albumName : album?.name
   const nudgeVolume = (d) => onVolume(Math.round(Math.min(1, Math.max(0, volume + d)) * 100) / 100)
   const dockRef = useRef(null)
+  const meterRef = useRef(null)
+
+  // Real spectrum meter: bar heights are written straight to the DOM every frame
+  // (no React re-render). The loop runs on the window that shows the gadget, so it
+  // keeps going in the pop-out even when the main window is minimized.
+  useEffect(() => {
+    const meter = meterRef.current
+    if (!analyser || !meter) return
+    const bars = Array.from(meter.children)
+    const win = meter.ownerDocument.defaultView || window
+    if (!isPlaying) {
+      bars.forEach(b => { b.style.height = '' })
+      return
+    }
+    const data = new Uint8Array(analyser.frequencyBinCount)
+    const ranges = meterRanges(analyser.context.sampleRate, analyser.fftSize, bars.length)
+    let raf = 0
+    const draw = () => {
+      analyser.getByteFrequencyData(data)
+      ranges.forEach(([from, to], i) => {
+        let peak = 0
+        for (let k = from; k < to; k++) if (data[k] > peak) peak = data[k]
+        bars[i].style.height = `${Math.max(8, Math.round((peak / 255) ** 1.4 * 100))}%`
+      })
+      raf = win.requestAnimationFrame(draw)
+    }
+    draw()
+    return () => win.cancelAnimationFrame(raf)
+  }, [analyser, isPlaying, pip])
 
   // Clock on the screen's status bar
   const [clock, setClock] = useState(() => formatClock(new Date()))
@@ -388,8 +435,8 @@ function Walkman({ track, album, isPlaying, currentTime, duration, volume,
             </div>
           </div>
 
-          <div className="wm-meter" aria-hidden="true">
-            {Array.from({ length: 18 }).map((_, i) => (
+          <div className={`wm-meter${analyser ? ' is-live' : ''}`} ref={meterRef} aria-hidden="true">
+            {Array.from({ length: METER_BARS }).map((_, i) => (
               <i key={i} style={{ animationDelay: `${(i * 137) % 600}ms`, animationDuration: `${500 + (i * 71) % 400}ms` }} />
             ))}
           </div>
@@ -407,9 +454,18 @@ function Walkman({ track, album, isPlaying, currentTime, duration, volume,
   )
 }
 
-const MUSIC_FOLDER_ID = '1c1z8Wj7ld420FVUG__qGYNN9q9X310y1'
-const ARTWORK_FOLDER_ID = '1tRI2Vb4DryCfrV9hPJN8IikNON2jPfRR'
-const CONFIG_FOLDER_ID = '1GSuRQ7pW0T-uR3kIuCbR8ZJQNym4oj1p'
+// The hand-made folders yekipod used before each user got their own folder.
+// Only used by the one-time copy in the menu (Move to new folder).
+const LEGACY_FOLDERS = {
+  music: '1c1z8Wj7ld420FVUG__qGYNN9q9X310y1',
+  artwork: '1tRI2Vb4DryCfrV9hPJN8IikNON2jPfRR',
+  config: '1GSuRQ7pW0T-uR3kIuCbR8ZJQNym4oj1p',
+}
+
+// Sign-in asks for Drive only. YouTube is asked for later, only by people who
+// show the YouTube section.
+const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive'
+const YOUTUBE_SCOPE = 'https://www.googleapis.com/auth/youtube.readonly'
 
 // Upload names tracks "01 Title.ext" in the chosen order, so a file only needs its title.
 // A number the file already starts with is replaced, not doubled.
@@ -461,6 +517,22 @@ const i18n = {
     recentlyUsed: "Favorite Albums",
     allAlbums: "All Albums",
     youTubePlaylists: "YouTube Playlists",
+    youtubeConnectText: "To show your YouTube playlists, connect yekipod to YouTube.",
+    youtubeConnect: "Connect YouTube",
+    migrate: "Move to new folder",
+    migrateSteps: [
+      "Copies your albums, cover images, favorites, playlists and tags from the old Drive folders into the yekipod folder.",
+      "The old folders are not changed.",
+      "Click Start copying. Keep this page open until it finishes.",
+      "If it stops partway, click Start copying again to continue from where it stopped.",
+    ],
+    migrateStart: "Start copying",
+    migrateRunning: "Copying…",
+    migrateAlbums: "Albums",
+    migrateArtwork: "Cover images…",
+    migrateConfig: "Favorites, playlists and tags…",
+    migrateDone: "Done. Reloading…",
+    migrateFailed: "Stopped:",
     more: "more >>",
     back: "back",
     logout: "Logout",
@@ -507,7 +579,8 @@ const i18n = {
     howToSections: [
       { title: "1. Sign in", items: [
         "Click the round Google button at the top right.",
-        "Allow access to Google Drive and YouTube.",
+        "Allow yekipod to access Google Drive. A yekipod folder is created in your Drive, and your albums are saved there.",
+        "To show your YouTube playlists, click Connect YouTube in YouTube Playlists.",
       ] },
       { title: "2. Add albums", items: [
         "Click Upload Album in the menu.",
@@ -583,6 +656,22 @@ const i18n = {
     recentlyUsed: "よく使うアルバム",
     allAlbums: "すべてのアルバム",
     youTubePlaylists: "YouTube再生リスト",
+    youtubeConnectText: "YouTubeの再生リストを表示するには、YouTubeと連携します。",
+    youtubeConnect: "YouTubeと連携",
+    migrate: "新しいフォルダへ移行",
+    migrateSteps: [
+      "今までのDriveフォルダにあるアルバム、ジャケット画像、お気に入り、プレイリスト、タグを、yekipodフォルダにコピーします。",
+      "元のフォルダは変更しません。",
+      "「コピーを開始」をクリックします。終わるまでこの画面を開いたままにします。",
+      "途中で止まった場合は、もう一度「コピーを開始」をクリックします。続きからコピーします。",
+    ],
+    migrateStart: "コピーを開始",
+    migrateRunning: "コピー中…",
+    migrateAlbums: "アルバム",
+    migrateArtwork: "ジャケット画像…",
+    migrateConfig: "お気に入り・プレイリスト・タグ…",
+    migrateDone: "完了しました。再読み込みします…",
+    migrateFailed: "停止しました:",
     more: "more >>",
     back: "戻る",
     logout: "ログアウト",
@@ -629,7 +718,8 @@ const i18n = {
     howToSections: [
       { title: "1. ログイン", items: [
         "右上の丸いGoogleボタンをクリックします。",
-        "Google DriveとYouTubeへのアクセスを許可します。",
+        "yekipodがGoogle Driveにアクセスすることを許可します。Driveに「yekipod」フォルダが作られ、アルバムはそこに保存されます。",
+        "YouTubeの再生リストを表示するには、「YouTube再生リスト」の「YouTubeと連携」をクリックします。",
       ] },
       { title: "2. アルバムを追加する", items: [
         "メニューの「アルバムをアップロード」をクリックします。",
@@ -704,22 +794,31 @@ const i18n = {
 
 export default function App() {
   // Google access tokens live ~1 hour; keep it across reloads until it expires.
-  const [accessToken, setAccessToken] = useState(() => {
+  const readSavedToken = () => {
     try {
       const saved = JSON.parse(localStorage.getItem(TOKEN_KEY))
-      if (saved && saved.expiresAt > Date.now() + 60_000) return saved.token
+      if (saved && saved.expiresAt > Date.now() + 60_000) return saved
     } catch { /* ignore broken value */ }
     localStorage.removeItem(TOKEN_KEY)
     return null
+  }
+  const [accessToken, setAccessToken] = useState(() => readSavedToken()?.token || null)
+  // Scopes the user granted (space separated). Tokens saved before this was
+  // stored were always granted Drive and YouTube.
+  const [grantedScopes, setGrantedScopes] = useState(() => {
+    const saved = readSavedToken()
+    return saved ? (saved.scope ?? `${DRIVE_SCOPE} ${YOUTUBE_SCOPE}`) : ''
   })
-  const saveToken = (token, expiresInSec) => {
+  const saveToken = (token, expiresInSec, scope = '') => {
     if (token) {
-      localStorage.setItem(TOKEN_KEY, JSON.stringify({ token, expiresAt: Date.now() + expiresInSec * 1000 }))
+      localStorage.setItem(TOKEN_KEY, JSON.stringify({ token, scope, expiresAt: Date.now() + expiresInSec * 1000 }))
     } else {
       localStorage.removeItem(TOKEN_KEY)
     }
+    setGrantedScopes(token ? scope : '')
     setAccessToken(token)
   }
+  const hasYoutube = grantedScopes.split(' ').includes(YOUTUBE_SCOPE)
   // Log out by itself right when the token expires, instead of failing API calls.
   useEffect(() => {
     if (!accessToken) return
@@ -820,6 +919,7 @@ export default function App() {
   const toggleSection = (id) => {
     const next = sections.map(x => x.id === id ? { ...x, visible: !x.visible } : x)
     saveSections(next)
+    if (id === 'youtube' && next.find(x => x.id === id).visible && accessToken && !hasYoutube) connectYoutube()
     if (id === 'youtube' && !next.find(x => x.id === id).visible) {
       setSelectedPlaylist(null)
       setSelectedVideoId(null)
@@ -840,10 +940,49 @@ export default function App() {
     localStorage.setItem('yekipod.walkman', on ? '1' : '0')
   }
 
-  const login = useGoogleLogin({
-    onSuccess: (response) => saveToken(response.access_token, Number(response.expires_in) || 3600),
-    scope: 'https://www.googleapis.com/auth/drive https://www.googleapis.com/auth/youtube.readonly'
-  })
+  const onToken = (response) =>
+    saveToken(response.access_token, Number(response.expires_in) || 3600, response.scope || '')
+  const login = useGoogleLogin({ onSuccess: onToken, scope: DRIVE_SCOPE })
+  // Adds YouTube to the current sign-in (Google keeps the Drive permission too).
+  const connectYoutube = useGoogleLogin({ onSuccess: onToken, scope: YOUTUBE_SCOPE, include_granted_scopes: true })
+
+  // The signed-in user's own yekipod folders: { root, music, artwork, config }
+  const [folders, setFolders] = useState(null)
+  const [foldersError, setFoldersError] = useState('')
+  useEffect(() => {
+    setFolders(null)
+    setFoldersError('')
+    if (!accessToken) return
+    let alive = true
+    ensureFolders(accessToken)
+      .then(f => { if (alive) setFolders(f) })
+      .catch(err => { if (alive) setFoldersError(err.message) })
+    return () => { alive = false }
+  }, [accessToken])
+
+  // One-time copy from the old hand-made folders into the user's yekipod folder.
+  const [migration, setMigration] = useState(null) // null | { running, text, error }
+  const runMigration = async () => {
+    if (!folders || migration?.running) return
+    setMigration({ running: true, text: '' })
+    try {
+      const res = await migrateLegacy(accessToken, folders, LEGACY_FOLDERS, p => setMigration({
+        running: true,
+        text: p.step === 'albums' ? `${t.migrateAlbums} ${p.done + 1}/${p.total} ${p.name}`
+          : p.step === 'artwork' ? t.migrateArtwork : t.migrateConfig,
+      }))
+      // play history lives on this device: point it at the copies too
+      updateHistory(prev => prev.map(e => ({
+        ...e,
+        trackId: res.trackMap[e.trackId] || e.trackId,
+        albumId: res.albumMap[e.albumId] || e.albumId,
+      })))
+      setMigration({ running: false, done: true, text: t.migrateDone })
+      setTimeout(() => window.location.reload(), 1500)
+    } catch (err) {
+      setMigration({ running: false, error: err.message })
+    }
+  }
 
   const [selectedAlbum, setSelectedAlbum] = useState(null)
   const favoriteSliderRef = useRef(null)
@@ -921,9 +1060,9 @@ export default function App() {
   }
 
   useEffect(() => {
-    if (!accessToken || !showYoutube) return
+    if (!accessToken || !showYoutube || !hasYoutube) return
     fetchAllPlaylists()
-  }, [accessToken, showYoutube])
+  }, [accessToken, showYoutube, hasYoutube])
 
   // Smartphone-style momentum scrolling for mouse wheel input: wheel ticks
   // build up velocity (acceleration while actively scrolling) which then
@@ -1109,9 +1248,9 @@ export default function App() {
   const openPlaylist = userPlaylists.find(p => p.id === openPlaylistId) || null
 
   useEffect(() => {
-    if (!accessToken) return
+    if (!accessToken || !folders) return
     const headers = { Authorization: `Bearer ${accessToken}` }
-    fetch(`https://www.googleapis.com/drive/v3/files?q='${CONFIG_FOLDER_ID}'+in+parents+and+name='playlists.json'+and+trashed=false&fields=files(id,name)`, { headers })
+    fetch(`https://www.googleapis.com/drive/v3/files?q='${folders.config}'+in+parents+and+name='playlists.json'+and+trashed=false&fields=files(id,name)`, { headers })
       .then(res => res.json())
       .then(async data => {
         if (data.files?.length) {
@@ -1120,13 +1259,13 @@ export default function App() {
           setUserPlaylists(Array.isArray(list) ? list : [])
         } else {
           const file = await uploadFileToDrive(accessToken, new Blob(['[]'], { type: 'application/json' }),
-            { name: 'playlists.json', parents: [CONFIG_FOLDER_ID], mimeType: 'application/json' })
+            { name: 'playlists.json', parents: [folders.config], mimeType: 'application/json' })
           setPlaylistsFileId(file.id)
           setUserPlaylists([])
         }
       })
       .catch(err => console.warn('playlists load failed', err))
-  }, [accessToken])
+  }, [accessToken, folders])
 
   const persistPlaylists = async (list) => {
     if (!playlistsFileId) throw new Error('playlists.json is not loaded yet')
@@ -1238,9 +1377,9 @@ export default function App() {
   const [tagFilter, setTagFilter] = useState(null)
 
   useEffect(() => {
-    if (!accessToken) return
+    if (!accessToken || !folders) return
     const headers = { Authorization: `Bearer ${accessToken}` }
-    fetch(`https://www.googleapis.com/drive/v3/files?q='${CONFIG_FOLDER_ID}'+in+parents+and+name='tags.json'+and+trashed=false&fields=files(id,name)`, { headers })
+    fetch(`https://www.googleapis.com/drive/v3/files?q='${folders.config}'+in+parents+and+name='tags.json'+and+trashed=false&fields=files(id,name)`, { headers })
       .then(res => res.json())
       .then(async data => {
         if (data.files?.length) {
@@ -1250,13 +1389,13 @@ export default function App() {
         } else {
           const empty = { order: [], albums: {} }
           const file = await uploadFileToDrive(accessToken, new Blob([JSON.stringify(empty)], { type: 'application/json' }),
-            { name: 'tags.json', parents: [CONFIG_FOLDER_ID], mimeType: 'application/json' })
+            { name: 'tags.json', parents: [folders.config], mimeType: 'application/json' })
           setTagsFileId(file.id)
           setTagsData(empty)
         }
       })
       .catch(err => console.warn('tags load failed', err))
-  }, [accessToken])
+  }, [accessToken, folders])
 
   const persistTags = async (next) => {
     const prev = tagsData
@@ -1368,7 +1507,7 @@ export default function App() {
 
   const uploadNewAlbum = async () => {
     const name = uploadAlbumName.trim()
-    if (!name || uploadTrackFiles.length === 0) return
+    if (!name || uploadTrackFiles.length === 0 || !folders) return
 
     setUploading(true)
     setUploadErrorMsg('')
@@ -1383,7 +1522,7 @@ export default function App() {
         body: JSON.stringify({
           name,
           mimeType: 'application/vnd.google-apps.folder',
-          parents: [MUSIC_FOLDER_ID],
+          parents: [folders.music],
         }),
       })
       const folder = await folderRes.json()
@@ -1394,7 +1533,7 @@ export default function App() {
         const ext = uploadArtworkFile.name.split('.').pop()
         await uploadFileToDrive(accessToken, uploadArtworkFile, {
           name: `${name}.${ext}`,
-          parents: [ARTWORK_FOLDER_ID],
+          parents: [folders.artwork],
         })
       }
 
@@ -1493,8 +1632,40 @@ export default function App() {
     setDrawerView("menu")
   }
 
+  // Route the <audio> element through an AnalyserNode so the gadget's meter can
+  // follow the real spectrum. Drive tracks play from blob URLs (same origin), so
+  // the analyser can read them. A media element can be wired up only once, and the
+  // element is re-created whenever the player is closed, so re-wire on change.
+  const audioCtxRef = useRef(null)
+  const wiredElRef = useRef(null)
+  const [analyser, setAnalyser] = useState(null)
+  const wireAnalyser = () => {
+    const el = audioRef.current
+    if (!el) return
+    try {
+      if (!audioCtxRef.current) {
+        const Ctx = window.AudioContext || window.webkitAudioContext
+        if (!Ctx) return
+        audioCtxRef.current = new Ctx()
+      }
+      const ctx = audioCtxRef.current
+      if (ctx.state === 'suspended') ctx.resume()
+      if (wiredElRef.current === el) return
+      const node = ctx.createAnalyser()
+      node.fftSize = 2048
+      node.smoothingTimeConstant = 0.75
+      ctx.createMediaElementSource(el).connect(node)
+      node.connect(ctx.destination)
+      wiredElRef.current = el
+      setAnalyser(node)
+    } catch (err) {
+      console.warn('meter disabled:', err)
+    }
+  }
+
   useEffect(() => {
     if (audioRef.current && currentTrack) {
+      wireAnalyser()
       audioRef.current.src = currentTrack.src
       audioRef.current.volume = volume
       audioRef.current.play()
@@ -1507,20 +1678,20 @@ export default function App() {
 
   const loadAlbums = () =>
     Promise.all([
-      fetch(`https://www.googleapis.com/drive/v3/files?q='${MUSIC_FOLDER_ID}'+in+parents+and+mimeType='application/vnd.google-apps.folder'+and+trashed=false&fields=files(id,name)&orderBy=name`, {
+      fetch(`https://www.googleapis.com/drive/v3/files?q='${folders.music}'+in+parents+and+mimeType='application/vnd.google-apps.folder'+and+trashed=false&fields=files(id,name)&orderBy=name&pageSize=1000`, {
         headers: { Authorization: `Bearer ${accessToken}` }
       }).then(res => res.json()),
-      fetch(`https://www.googleapis.com/drive/v3/files?q='${ARTWORK_FOLDER_ID}'+in+parents+and+trashed=false&fields=files(id,name)`, {
+      fetch(`https://www.googleapis.com/drive/v3/files?q='${folders.artwork}'+in+parents+and+trashed=false&fields=files(id,name)&pageSize=1000`, {
         headers: { Authorization: `Bearer ${accessToken}` }
       }).then(res => res.json())
     ]).then(([albumData, artworkData]) => {
       const artworkMap = {}
-      artworkData.files.forEach(f => {
+      for (const f of artworkData.files || []) {
         const name = f.name.replace(/\.[^/.]+$/, '')
         artworkMap[name] = `https://drive.google.com/thumbnail?id=${f.id}&sz=w400`
-      })
+      }
 
-      const albums = albumData.files
+      const albums = (albumData.files || [])
         .filter(f => f.name !== 'artwork' && f.name !== 'config')
         .map(f => ({ ...f, image: artworkMap[f.name] || null }))
 
@@ -1528,14 +1699,14 @@ export default function App() {
     })
 
   useEffect(() => {
-    if (!accessToken) return
+    if (!accessToken || !folders) return
     loadAlbums()
 
-    fetch(`https://www.googleapis.com/drive/v3/files?q='${CONFIG_FOLDER_ID}'+in+parents+and+name='favorites.json'+and+trashed=false&fields=files(id,name)`, {
+    fetch(`https://www.googleapis.com/drive/v3/files?q='${folders.config}'+in+parents+and+name='favorites.json'+and+trashed=false&fields=files(id,name)`, {
       headers: { Authorization: `Bearer ${accessToken}` }
     }).then(res => res.json()).then(favData => {
       if (favData.files.length === 0) {
-        const metadata = { name: 'favorites.json', parents: [CONFIG_FOLDER_ID], mimeType: 'application/json' }
+        const metadata = { name: 'favorites.json', parents: [folders.config], mimeType: 'application/json' }
         const body = JSON.stringify([])
         fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', {
           method: 'POST',
@@ -1549,10 +1720,10 @@ export default function App() {
         setFavoritesFileId(favData.files[0].id)
         fetch(`https://www.googleapis.com/drive/v3/files/${favData.files[0].id}?alt=media`, {
           headers: { Authorization: `Bearer ${accessToken}` }
-        }).then(res => res.json()).then(data => setFavoriteIds(data))
+        }).then(res => res.json()).then(data => setFavoriteIds(Array.isArray(data) ? data : []))
       }
     })
-  }, [accessToken])
+  }, [accessToken, folders])
 
   const playNext = () => {
     if (!currentAlbum) return
@@ -1772,6 +1943,12 @@ export default function App() {
                 <h2 style={sectionHeadingStyle}>{t.youTubePlaylists}</h2>
                 <span onClick={() => setListView("youtube")} style={{ fontSize: "13px", color: "#aaa", cursor: "pointer" }}>{t.more}</span>
               </div>
+              {accessToken && !hasYoutube && (
+                <div className="connect-youtube">
+                  <p>{t.youtubeConnectText}</p>
+                  <button type="button" onClick={() => connectYoutube()}>{t.youtubeConnect}</button>
+                </div>
+              )}
               {/* Play Area */}
               {selectedPlaylist && (
                 <div style={{ marginTop: "24px", marginBottom: "24px" }}>
@@ -1908,6 +2085,13 @@ export default function App() {
               </button>
             )}
 
+            {/* One-time copy from the old folders */}
+            {accessToken && (
+              <button onClick={() => setDrawerView("migrate")} style={menuItemStyle}>
+                {t.migrate}
+              </button>
+            )}
+
             {/* History */}
             <button onClick={() => setDrawerView("history")} style={menuItemStyle}>
               {t.history}
@@ -2000,6 +2184,22 @@ export default function App() {
                 </ul>
               </section>
             ))}
+          </div>
+        )}
+
+        {/* Migrate View */}
+        {drawerView === "migrate" && (
+          <div className="howto migrate" style={{ flex: 1, overflowY: "auto", padding: "8px 20px 24px" }}>
+            <ul>
+              {t.migrateSteps.map(item => <li key={item}>{item}</li>)}
+            </ul>
+            <button type="button" className="migrate-start" onClick={runMigration}
+              disabled={!folders || migration?.running || migration?.done}>
+              {migration?.running ? t.migrateRunning : t.migrateStart}
+            </button>
+            {migration?.text && <p className="migrate-status">{migration.text}</p>}
+            {migration?.error && <p className="migrate-error">{t.migrateFailed} {migration.error}</p>}
+            {foldersError && <p className="migrate-error">{foldersError}</p>}
           </div>
         )}
 
@@ -2487,6 +2687,7 @@ export default function App() {
               onClose={closePlayer}
               onPop={canPopOut ? openPopOut : null}
               pip={!!pipWin}
+              analyser={analyser}
               labels={{ minimize: t.minimize, close: t.stop, dock: t.dock }}
             />
           )
@@ -2608,7 +2809,7 @@ export default function App() {
         <audio
           ref={audioRef}
           onEnded={playNext}
-          onPlay={() => setIsPlaying(true)}
+          onPlay={() => { wireAnalyser(); setIsPlaying(true) }}
           onPause={() => setIsPlaying(false)}
           onTimeUpdate={() => setCurrentTime(audioRef.current.currentTime)}
           onLoadedMetadata={() => setDuration(audioRef.current.duration)}
