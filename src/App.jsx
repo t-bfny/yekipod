@@ -1,6 +1,9 @@
 import { useRef, useState, useEffect } from "react"
 import { createPortal } from "react-dom"
 import './App.css'
+import { PlaylistEditor } from './Playlists'
+import { coverUrl } from './playlistUtils'
+import { ArrowIcon } from './icons'
 import { useGoogleLogin } from '@react-oauth/google'
 
 // Favorite marker: a bookmark, outlined when off and filled white when on.
@@ -441,6 +444,23 @@ const i18n = {
     logout: "Logout",
     favorites: "Favorites",
     history: "History",
+    playlists: "Playlists",
+    plNew: "New playlist",
+    plEdit: "Edit playlist",
+    plName: "Name",
+    plCover: "Cover",
+    plUploadCover: "Upload",
+    plCropHint: "Drag to choose the part to use. Use the slider to zoom.",
+    plUseCover: "Use this",
+    plTracks: "Tracks",
+    plNoTracks: "Add tracks from the albums below.",
+    plAddTracks: "Add tracks",
+    plFull: "(up to 10 tracks)",
+    plSearchAlbums: "Search albums",
+    plDelete: "Delete",
+    plSongs: "tracks",
+    plSaveFailed: "Could not save the playlist",
+    plConfirmDelete: (name) => `Delete "${name}"?`,
     howTo: "How to",
     howToSections: [
       { title: "1. Sign in", items: [
@@ -459,6 +479,7 @@ const i18n = {
         "Click the bookmark on an album to add it to Favorite Albums.",
         "YouTube Playlists shows the playlists on your YouTube account.",
         "To rename tracks, click Edit titles under the track list and enter one title per line.",
+        "To make a playlist, click New playlist under Playlists, enter a name, choose a cover and add up to 10 tracks.",
       ] },
       { title: "4. Install as an app", items: [
         "In Chrome, click the install icon at the right end of the address bar.",
@@ -522,6 +543,23 @@ const i18n = {
     logout: "ログアウト",
     favorites: "お気に入り",
     history: "再生履歴",
+    playlists: "プレイリスト",
+    plNew: "新しいプレイリスト",
+    plEdit: "プレイリストを編集",
+    plName: "名前",
+    plCover: "ジャケット",
+    plUploadCover: "アップロード",
+    plCropHint: "ドラッグで使う部分を選び、スライダーで拡大します。",
+    plUseCover: "この範囲を使う",
+    plTracks: "曲",
+    plNoTracks: "下のアルバムから曲を追加します。",
+    plAddTracks: "曲を追加",
+    plFull: "（最大10曲）",
+    plSearchAlbums: "アルバムを検索",
+    plDelete: "削除",
+    plSongs: "曲",
+    plSaveFailed: "プレイリストを保存できませんでした",
+    plConfirmDelete: (name) => `「${name}」を削除しますか？`,
     howTo: "使い方",
     howToSections: [
       { title: "1. ログイン", items: [
@@ -540,6 +578,7 @@ const i18n = {
         "アルバムのしおりマークをクリックすると「よく使うアルバム」に追加されます。",
         "「YouTube再生リスト」には、YouTubeアカウントの再生リストが表示されます。",
         "曲名を変えるときは、曲一覧の下の「曲名を編集」をクリックし、1行に1曲ずつ入力します。",
+        "プレイリストを作るときは、「プレイリスト」の「新しいプレイリスト」をクリックし、名前・ジャケット・曲（最大10曲）を選びます。",
       ] },
       { title: "4. アプリとしてインストールする", items: [
         "Chromeのアドレスバー右端のインストールボタンをクリックします。",
@@ -759,6 +798,9 @@ export default function App() {
     setSelectedVideoId(null)
     setVideoStarted(false)
     setListTracksCache({})
+    setUserPlaylists([])
+    setPlaylistsFileId(null)
+    setOpenPlaylistId(null)
   }, [accessToken])
 
   const fetchAllPlaylists = async () => {
@@ -960,6 +1002,98 @@ export default function App() {
     }
   }
 
+  // ----- Playlists (saved as playlists.json in the Drive config folder) -----
+  const [userPlaylists, setUserPlaylists] = useState([])
+  const [playlistsFileId, setPlaylistsFileId] = useState(null)
+  const [openPlaylistId, setOpenPlaylistId] = useState(null)
+  const [playlistEditor, setPlaylistEditor] = useState(null) // null | { playlist: object|null }
+  const [savingPlaylist, setSavingPlaylist] = useState(false)
+  const openPlaylist = userPlaylists.find(p => p.id === openPlaylistId) || null
+
+  useEffect(() => {
+    if (!accessToken) return
+    const headers = { Authorization: `Bearer ${accessToken}` }
+    fetch(`https://www.googleapis.com/drive/v3/files?q='${CONFIG_FOLDER_ID}'+in+parents+and+name='playlists.json'+and+trashed=false&fields=files(id,name)`, { headers })
+      .then(res => res.json())
+      .then(async data => {
+        if (data.files?.length) {
+          setPlaylistsFileId(data.files[0].id)
+          const list = await fetch(`https://www.googleapis.com/drive/v3/files/${data.files[0].id}?alt=media`, { headers }).then(r => r.json())
+          setUserPlaylists(Array.isArray(list) ? list : [])
+        } else {
+          const file = await uploadFileToDrive(accessToken, new Blob(['[]'], { type: 'application/json' }),
+            { name: 'playlists.json', parents: [CONFIG_FOLDER_ID], mimeType: 'application/json' })
+          setPlaylistsFileId(file.id)
+          setUserPlaylists([])
+        }
+      })
+      .catch(err => console.warn('playlists load failed', err))
+  }, [accessToken])
+
+  const persistPlaylists = async (list) => {
+    if (!playlistsFileId) throw new Error('playlists.json is not loaded yet')
+    const res = await fetch(`https://www.googleapis.com/upload/drive/v3/files/${playlistsFileId}?uploadType=media`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(list),
+    })
+    if (!res.ok) throw new Error(`save failed (${res.status})`)
+    setUserPlaylists(list)
+  }
+
+  const savePlaylist = async (pl) => {
+    setSavingPlaylist(true)
+    try {
+      const exists = userPlaylists.some(p => p.id === pl.id)
+      await persistPlaylists(exists ? userPlaylists.map(p => p.id === pl.id ? pl : p) : [...userPlaylists, pl])
+      setPlaylistEditor(null)
+      setOpenPlaylistId(pl.id)
+      setSelectedAlbum(null)
+      setListView(null)
+      window.scrollTo(0, 0)
+    } catch (err) {
+      alert(`${t.plSaveFailed}: ${err.message}`)
+    } finally {
+      setSavingPlaylist(false)
+    }
+  }
+
+  const deletePlaylist = async (pl) => {
+    if (!window.confirm(t.plConfirmDelete(pl.name))) return
+    setSavingPlaylist(true)
+    try {
+      await persistPlaylists(userPlaylists.filter(p => p.id !== pl.id))
+      setPlaylistEditor(null)
+      setOpenPlaylistId(null)
+    } catch (err) {
+      alert(`${t.plSaveFailed}: ${err.message}`)
+    } finally {
+      setSavingPlaylist(false)
+    }
+  }
+
+  // Tracks of an album, cached for the playlist picker and the album lists.
+  const loadTracksCached = (albumId) => listTracksCache[albumId]
+    ? Promise.resolve(listTracksCache[albumId])
+    : fetchAlbumTracks(albumId).then(list => {
+      setListTracksCache(prev => ({ ...prev, [albumId]: list }))
+      return list
+    })
+
+  // A playlist plays like an album whose tracks come from several albums.
+  const playPlaylist = (pl, index) => {
+    const tracks = pl.tracks.map((tr, i) => ({
+      number: i + 1,
+      title: tr.title,
+      src: `https://www.googleapis.com/drive/v3/files/${tr.id}?alt=media`,
+      id: tr.id,
+      albumId: tr.albumId,
+      albumName: tr.albumName,
+    }))
+    setCurrentAlbum({ id: `playlist:${pl.id}`, name: pl.name, image: coverUrl(pl.cover), tracks, isPlaylist: true })
+    playTrack(tracks[index])
+  }
+
   const toggleFavorite = (albumId) => {
     const newIds = favoriteIds.includes(albumId)
       ? favoriteIds.filter(id => id !== albumId)
@@ -1080,8 +1214,8 @@ export default function App() {
         trackId: currentTrack.id,
         title: currentTrack.title,
         number: currentTrack.number,
-        albumId: currentAlbum?.id || null,
-        albumName: currentAlbum?.name || '',
+        albumId: currentTrack.albumId || currentAlbum?.id || null,
+        albumName: currentTrack.albumName || currentAlbum?.name || '',
         playedAt: Date.now(),
       }, ...prev].slice(0, HISTORY_LIMIT)
     })
@@ -1530,11 +1664,11 @@ export default function App() {
                       <button
                         onClick={() => moveUploadTrack(i, -1)} disabled={uploading || i === 0}
                         aria-label="Move up"
-                      >↑</button>
+                      ><ArrowIcon up /></button>
                       <button
                         onClick={() => moveUploadTrack(i, 1)} disabled={uploading || i === uploadTrackFiles.length - 1}
                         aria-label="Move down"
-                      >↓</button>
+                      ><ArrowIcon /></button>
                     </div>
                   ))}
                 </div>
@@ -1646,8 +1780,50 @@ export default function App() {
         </div>
       )}
 
-      {/* Album Detail or Home */}
-      {selectedAlbum ? (
+      {/* Playlist Editor */}
+      {playlistEditor && (
+        <PlaylistEditor
+          playlist={playlistEditor.playlist}
+          albums={driveAlbums}
+          loadTracks={loadTracksCached}
+          t={t}
+          saving={savingPlaylist}
+          onSave={savePlaylist}
+          onDelete={() => deletePlaylist(playlistEditor.playlist)}
+          onClose={() => setPlaylistEditor(null)}
+        />
+      )}
+
+      {/* Playlist Detail, Album Detail or Home */}
+      {openPlaylist ? (
+        <div style={{ padding: "24px", textAlign: "left" }} className="album-detail">
+          <button onClick={() => { setOpenPlaylistId(null); window.scrollTo(0, 0) }} style={backButtonStyle}>
+            <BackIcon /> {t.back}
+          </button>
+          <div style={{ display: "flex", gap: "24px", alignItems: "flex-start" }} className="album-detail-inner">
+            <div style={{
+              borderRadius: "4px", backgroundImage: `url(${coverUrl(openPlaylist.cover)})`,
+              backgroundSize: "cover", backgroundPosition: "center", flexShrink: 0,
+            }} className="album-jacket" />
+            <div style={{ minWidth: 0, width: "100%" }}>
+              <h2>{openPlaylist.name}</h2>
+              <div style={{ marginTop: "8px" }}>
+                {openPlaylist.tracks.map((track, i) => (
+                  <div key={track.id} style={{
+                    display: "flex", alignItems: "center", gap: "16px",
+                    padding: "10px 0", borderBottom: "1px solid #222", cursor: "pointer",
+                  }} onClick={() => playPlaylist(openPlaylist, i)}>
+                    <span style={{ color: "#aaa", width: "20px", textAlign: "right" }}>{i + 1}</span>
+                    <span className="track-title">{track.title}</span>
+                    <span className="pl-track-album">{track.albumName}</span>
+                  </div>
+                ))}
+              </div>
+              <button onClick={() => setPlaylistEditor({ playlist: openPlaylist })} className="edit-titles-link">{t.plEdit}</button>
+            </div>
+          </div>
+        </div>
+      ) : selectedAlbum ? (
         <div style={{ padding: "24px", textAlign: "left" }} className="album-detail">
           <button onClick={() => {
             setSelectedAlbum(null)
@@ -1831,6 +2007,28 @@ export default function App() {
               ))}
             </div>
           </div>
+
+          {/* Playlists */}
+          {accessToken && (
+            <div style={{ padding: "24px 24px 0" }}>
+              <div style={sectionHeaderRowStyle}>
+                <h2 style={sectionHeadingStyle}>{t.playlists}</h2>
+              </div>
+              <div className="pl-row h-scroll">
+                <button className="pl-card pl-card-new" onClick={() => setPlaylistEditor({ playlist: null })}>
+                  <span className="pl-card-plus">+</span>
+                  <span className="pl-card-name">{t.plNew}</span>
+                </button>
+                {userPlaylists.map(pl => (
+                  <div key={pl.id} className="pl-card" onClick={() => { setOpenPlaylistId(pl.id); window.scrollTo(0, 0) }}>
+                    <div className="pl-card-cover" style={{ backgroundImage: `url(${coverUrl(pl.cover)})` }} />
+                    <span className="pl-card-name">{pl.name}</span>
+                    <span className="pl-card-count">{pl.tracks.length} {t.plSongs}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* All Albums */}
           <div style={{ padding: "24px" }}>

@@ -611,8 +611,145 @@ html.wm-pip-doc body {
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .upload-order-row button {
+  display: flex; align-items: center; justify-content: center;
   width: 24px; height: 24px; padding: 0; border-radius: 4px;
   background: none; border: 1px solid #333; color: #aaa; font-size: 12px;
 }
 .upload-order-row button:hover:not(:disabled) { color: #fff; border-color: #666; }
 .upload-order-row button:disabled { opacity: 0.25; cursor: default; }
+
+/* ===== Playlists ===== */
+.pl-row {
+  display: flex; gap: 16px; overflow-x: auto; overflow-y: hidden;
+  padding: 4px 0 20px;
+}
+.pl-card {
+  width: 140px; flex-shrink: 0; cursor: pointer;
+  display: flex; flex-direction: column; gap: 4px; text-align: left;
+}
+.pl-card-cover {
+  width: 140px; aspect-ratio: 1; border-radius: 4px;
+  background-size: cover; background-position: center;
+  box-shadow: 0 6px 16px rgba(0,0,0,0.45);
+  transition: transform 0.15s;
+}
+.pl-card:hover .pl-card-cover { transform: translateY(-2px); }
+.pl-card-name {
+  font-size: 13px; color: #eee; margin-top: 4px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.pl-card-count { font-size: 11px; color: #888; }
+.pl-card-new {
+  background: none; border: none; padding: 0; color: inherit; font: inherit;
+}
+.pl-card-new:hover { border: none; }
+.pl-card-plus {
+  width: 140px; aspect-ratio: 1; border-radius: 4px; box-sizing: border-box;
+  display: flex; align-items: center; justify-content: center;
+  border: 1px dashed rgba(255,255,255,0.35); color: rgba(255,255,255,0.7);
+  font-size: 40px; font-weight: 300; background: rgba(0,0,0,0.25);
+  transition: border-color 0.15s, color 0.15s;
+}
+.pl-card-new:hover .pl-card-plus { border-color: #fff; color: #fff; }
+
+.pl-track-album {
+  margin-left: auto; font-size: 12px; color: #777; flex-shrink: 0;
+  max-width: 40%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+/* editor dialog */
+.pl-overlay {
+  position: fixed; inset: 0; z-index: 300;
+  background: rgba(0,0,0,0.6);
+  display: flex; align-items: center; justify-content: center; padding: 24px;
+}
+.pl-dialog {
+  width: 100%; max-width: 560px; max-height: calc(100vh - 48px); overflow-y: auto;
+  background: #181818; border: 1px solid #333; border-radius: 10px; padding: 24px;
+  box-sizing: border-box; color: #fff; text-align: left;
+}
+.pl-dialog-title { margin: 0 0 8px; font-size: 22px; border: none; padding: 0; }
+.pl-label { display: block; font-size: 13px; color: #aaa; margin: 16px 0 6px; }
+.pl-full { color: #e0a060; }
+.pl-hint { font-size: 12px; color: #777; margin: 0 0 8px; }
+.pl-input {
+  width: 100%; box-sizing: border-box; padding: 8px 10px;
+  background: #111; border: 1px solid #333; border-radius: 6px; color: #fff; font-size: 14px;
+}
+
+.pl-covers { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.pl-cover-choice {
+  width: 56px; height: 56px; padding: 0; border-radius: 4px;
+  background-size: cover; background-position: center;
+  border: 2px solid transparent; outline: 1px solid #333;
+}
+.pl-cover-choice:hover { border-color: rgba(255,255,255,0.5); }
+.pl-cover-choice.is-on { border-color: #fff; }
+.pl-cover-upload {
+  height: 56px; padding: 0 14px; border-radius: 4px;
+  background: none; border: 1px dashed #555; color: #bbb; font-size: 12px;
+}
+.pl-cover-upload:hover { border-color: #aaa; color: #fff; }
+
+.pl-selected { border: 1px solid #2a2a2a; border-radius: 6px; }
+.pl-selected-row {
+  display: flex; align-items: center; gap: 6px;
+  padding: 5px 6px 5px 10px; border-bottom: 1px solid #222;
+}
+.pl-selected-row:last-child { border-bottom: none; }
+.pl-num { width: 18px; text-align: right; font-size: 12px; color: #777; flex-shrink: 0; }
+.pl-track-name {
+  flex: 1; min-width: 0; font-size: 13px; color: #ddd;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.pl-track-name small { margin-left: 8px; color: #666; font-size: 11px; }
+.pl-selected-row button {
+  display: flex; align-items: center; justify-content: center;
+  width: 24px; height: 24px; padding: 0; border-radius: 4px; flex-shrink: 0;
+  background: none; border: 1px solid #333; color: #aaa; font-size: 12px;
+}
+.pl-selected-row button:hover:not(:disabled) { color: #fff; border-color: #666; }
+.pl-selected-row button:disabled { opacity: 0.25; cursor: default; }
+
+.pl-picker {
+  margin-top: 8px; max-height: 240px; overflow-y: auto;
+  border: 1px solid #2a2a2a; border-radius: 6px;
+}
+.pl-picker-album, .pl-picker-track {
+  display: block; width: 100%; text-align: left; background: none; border: none;
+  border-radius: 0; color: #ddd; font-size: 13px; padding: 7px 10px;
+}
+.pl-picker-album { border-bottom: 1px solid #222; }
+.pl-picker-album span { display: inline-block; width: 12px; color: #777; }
+.pl-picker-album:hover, .pl-picker-track:hover:not(:disabled) { border: none; background: #222; }
+.pl-picker-tracks { padding: 4px 0 6px 18px; border-bottom: 1px solid #222; }
+.pl-picker-track { padding: 5px 10px; color: #bbb; }
+.pl-picker-track span { display: inline-block; width: 14px; color: #888; }
+.pl-picker-track.is-added { color: #666; }
+.pl-picker-track:disabled { cursor: default; }
+
+.pl-actions { display: flex; gap: 10px; align-items: center; margin-top: 20px; }
+.pl-btn {
+  padding: 8px 16px; border-radius: 6px; font-size: 14px;
+  background: none; border: 1px solid #333; color: #bbb;
+}
+.pl-btn:hover:not(:disabled) { color: #fff; border-color: #666; }
+.pl-btn:disabled { opacity: 0.45; cursor: default; }
+.pl-btn-primary {
+  color: #fff; border: 1px solid rgba(255,255,255,0.15);
+  background: linear-gradient(135deg, rgba(96,138,180,0.85), rgba(32,58,90,0.85));
+  font-family: 'Rajdhani', system-ui, sans-serif; font-weight: 600; letter-spacing: 0.03em;
+}
+.pl-btn-danger { color: #ff7b7b; border-color: #4a2a2a; }
+
+/* cover cropper */
+.pl-cropper { display: flex; flex-direction: column; align-items: center; gap: 12px; margin-top: 8px; }
+.pl-crop-view {
+  position: relative; overflow: hidden; border-radius: 4px;
+  cursor: grab; touch-action: none; background: #000;
+  box-shadow: 0 0 0 1px #444;
+}
+.pl-crop-view:active { cursor: grabbing; }
+.pl-crop-view img { position: absolute; left: 0; top: 0; max-width: none; user-select: none; pointer-events: none; }
+.pl-zoom { width: 260px; accent-color: #fff; }
+.pl-cropper .pl-actions { align-self: stretch; justify-content: flex-end; }
