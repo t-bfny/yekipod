@@ -372,9 +372,8 @@ function Walkman({ track, album, isPlaying, currentTime, duration, volume,
           <div className="wm-glare" />
         </div>
 
-        {/* brand on the bottom bezel */}
+        {/* brand centered on the bottom bezel */}
         <div className="wm-chin">
-          <span className="wm-led" />
           <span className="wm-brand">yekipod</span>
         </div>
       </div>
@@ -431,6 +430,38 @@ const i18n = {
     logout: "Logout",
     favorites: "Favorites",
     history: "History",
+    howTo: "How to",
+    howToSections: [
+      { title: "1. Sign in", items: [
+        "Press the round Google button at the top right.",
+        "Allow access to Google Drive (your music) and YouTube (your playlists).",
+        "You stay signed in for about an hour, even across reloads. After that, press the button again.",
+      ] },
+      { title: "2. Add albums", items: [
+        "Easiest: Menu > Upload Album. Enter the album name, pick a cover image (optional) and the audio files.",
+        "Or put them on Drive yourself: make one folder per album inside the yekipod music folder.",
+        "Start each file name with its track number, e.g. \"01 Intro.mp3\". The number sets the order and is hidden in the app.",
+        "Supported: mp3, m4a, flac, wav, mp4.",
+        "Cover art: put an image in the artwork folder with exactly the same name as the album folder, e.g. \"Onward & Upward.jpg\".",
+      ] },
+      { title: "3. Play", items: [
+        "Pick an album and click a track. When an album ends, the next album starts.",
+        "Star an album to put it in Favorite Albums.",
+        "YouTube Playlists shows the playlists on your YouTube account.",
+        "Edit titles (under the track list) renames the files on Drive, one title per line.",
+      ] },
+      { title: "4. Install as an app (Walkman view)", items: [
+        "In Chrome, click the install icon at the right end of the address bar (or menu > Cast, save and share > Install page as app).",
+        "In the installed app the player turns into the Walkman. Menu > Walkman view switches it on or off.",
+        "Drag the Walkman to move it. Drag it past the window edge, or press POP, to give it its own window that stays on top.",
+        "BAR goes back to the plain bar, DOCK puts the window back, STOP ends playback.",
+      ] },
+      { title: "5. Other settings", items: [
+        "Background: switches between mano and balcony.",
+        "History: tracks you played on this device, newest first. Click one to play it again.",
+        "日本語 / English: switches the language.",
+      ] },
+    ],
     noHistory: "Nothing played yet.",
     clearHistory: "Clear history",
     noFavorites: "No favorites yet. Star an album to add it here.",
@@ -478,6 +509,38 @@ const i18n = {
     logout: "ログアウト",
     favorites: "お気に入り",
     history: "再生履歴",
+    howTo: "使い方",
+    howToSections: [
+      { title: "1. ログイン", items: [
+        "右上の丸いGoogleボタンを押します。",
+        "Google Drive（音源）とYouTube（再生リスト）へのアクセスを許可してください。",
+        "ログインは約1時間、リロードしても保たれます。切れたらもう一度ボタンを押してください。",
+      ] },
+      { title: "2. アルバムを追加する", items: [
+        "一番かんたんなのはメニュー >「アルバムをアップロード」。アルバム名、ジャケット画像（任意）、音源ファイルを選ぶだけです。",
+        "Driveに直接入れる場合は、yekipodの音楽フォルダの中にアルバムごとのフォルダを作ります。",
+        "ファイル名の先頭に曲番号を付けてください（例:「01 Intro.mp3」）。番号が曲順になり、アプリ上では表示されません。",
+        "対応形式: mp3、m4a、flac、wav、mp4。",
+        "ジャケット: artworkフォルダに、アルバムのフォルダ名とまったく同じ名前の画像を置きます（例:「Onward & Upward.jpg」）。",
+      ] },
+      { title: "3. 再生する", items: [
+        "アルバムを選んで曲をクリックします。アルバムの最後まで行くと、次のアルバムが始まります。",
+        "☆を押したアルバムは「よく使うアルバム」に並びます。",
+        "「YouTube再生リスト」には、自分のYouTubeアカウントの再生リストが出ます。",
+        "曲一覧の下の「曲名を編集」で、Drive上のファイル名を1行1曲で書き換えられます。",
+      ] },
+      { title: "4. アプリとしてインストール（ウォークマン表示）", items: [
+        "Chromeのアドレスバー右端のインストールボタンを押します（メニュー >「キャスト、保存、共有」>「ページをアプリとしてインストール」でも可）。",
+        "インストールしたアプリでは、再生バーがウォークマンになります。メニュー >「ウォークマン表示」で切り替えられます。",
+        "ウォークマンはドラッグで動かせます。ウィンドウの外まで引っぱるか POP を押すと、常に最前面の別ウィンドウになります。",
+        "BAR で元の再生バー、DOCK で別ウィンドウを戻す、STOP で再生を止めます。",
+      ] },
+      { title: "5. そのほかの設定", items: [
+        "背景: mano と balcony を切り替えます。",
+        "再生履歴: この端末で再生した曲が新しい順に並びます。クリックでもう一度再生します。",
+        "English / 日本語: 表示言語を切り替えます。",
+      ] },
+    ],
     noHistory: "まだ再生した曲がありません。",
     clearHistory: "履歴を消す",
     noFavorites: "まだお気に入りがありません。⭐でアルバムを追加できます。",
@@ -1183,7 +1246,7 @@ export default function App() {
       }}>
         {/* Drawer Header */}
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid #333" }}>
-          {drawerView === "favorites" || drawerView === "history" ? (
+          {drawerView !== "menu" ? (
             <button onClick={() => setDrawerView("menu")} style={{ background: "none", border: "none", color: "#aaa", fontSize: "14px", cursor: "pointer", padding: 0 }}>← {lang === "en" ? "Menu" : "メニュー"}</button>
           ) : (
             <span style={{ color: "#aaa", fontSize: "14px" }}>Menu</span>
@@ -1214,6 +1277,11 @@ export default function App() {
             {/* Favorites */}
             <button onClick={() => setDrawerView("favorites")} style={menuItemStyle}>
               {t.favorites}
+            </button>
+
+            {/* How to */}
+            <button onClick={() => setDrawerView("howto")} style={menuItemStyle}>
+              {t.howTo}
             </button>
 
             {/* History */}
@@ -1262,6 +1330,20 @@ export default function App() {
             <div style={{ padding: "16px 20px", color: "#555", fontSize: "11px", textAlign: "center" }}>
               {t.rights}
             </div>
+          </div>
+        )}
+
+        {/* How-to View */}
+        {drawerView === "howto" && (
+          <div className="howto" style={{ flex: 1, overflowY: "auto", padding: "8px 20px 24px" }}>
+            {t.howToSections.map(sec => (
+              <section key={sec.title}>
+                <h3>{sec.title}</h3>
+                <ul>
+                  {sec.items.map(item => <li key={item}>{item}</li>)}
+                </ul>
+              </section>
+            ))}
           </div>
         )}
 
