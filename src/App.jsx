@@ -512,6 +512,7 @@ const i18n = {
     youTubePlaylists: "YouTube Playlists",
     youtubeConnectText: "To show your YouTube playlists, connect yekipod to YouTube.",
     youtubeConnect: "Connect YouTube",
+    privacy: "Privacy Policy",
     foldersError: "Could not open the yekipod folder in Google Drive. Log out, then log in again.",
     more: "more >>",
     back: "back",
@@ -638,6 +639,7 @@ const i18n = {
     youTubePlaylists: "YouTube再生リスト",
     youtubeConnectText: "YouTubeの再生リストを表示するには、YouTubeと連携します。",
     youtubeConnect: "YouTubeと連携",
+    privacy: "プライバシーポリシー",
     foldersError: "Google Driveのyekipodフォルダを開けませんでした。ログアウトして、もう一度ログインします。",
     more: "more >>",
     back: "戻る",
@@ -2052,6 +2054,16 @@ export default function App() {
               style={{ ...menuItemStyle, textDecoration: "none", display: "block" }}
             >
               {t.portfolio}
+            </a>
+
+            {/* Privacy policy (static page in public/) */}
+            <a
+              href={`${import.meta.env.BASE_URL}privacy.html`}
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{ ...menuItemStyle, textDecoration: "none", display: "block" }}
+            >
+              {t.privacy}
             </a>
 
             {/* Spacer */}
